@@ -1,0 +1,48 @@
+.pwa-install{margin:0 0 12px}
+.pwa-install [hidden]{display:none}
+.pwa-install-action{display:flex;align-items:center;gap:9px;width:100%;min-height:44px;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:14px;text-align:start}
+.pwa-install-action svg{color:var(--muted)}
+.pwa-install-action:hover{background:var(--blue-soft);color:var(--blue-hover)}
+.pwa-menu-install{margin:0;padding-top:4px;border-top:1px solid var(--line)}
+
+.pwa-install-notice{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:10px;max-width:580px;margin:16px clamp(16px,3vw,28px) 0;padding:10px 8px 10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--blue-soft);color:var(--ink)}
+.pwa-notice-logo{display:block;width:36px;height:36px;border-radius:10px;align-self:start;margin-top:2px}
+.pwa-install-notice h2{font-size:13px;line-height:1.4;letter-spacing:-.15px}
+.auth-form-side > .pwa-install-notice{width:min(100%,400px);align-self:center;margin:4px 0 8px}
+.happ-access-main > .pwa-install-notice{margin:0 0 16px}
+.auth-card > .pwa-install,.happ-access-main > .pwa-install{margin:12px 0 0}
+.auth-form-side:has(.pwa-install-notice:not([hidden])) .auth-card > .pwa-install,
+.happ-access-main:has(.pwa-install-notice:not([hidden])) > .pwa-install{display:none}
+.public-install-layout{padding:clamp(18px,4vw,48px) max(18px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+.pwa-notice-hint{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.45}
+.pwa-notice-actions{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px}
+.pwa-notice-guide{display:inline-flex;align-items:center;gap:5px;min-height:44px;font-size:13px;font-weight:650}
+.pwa-install-notice [data-pwa-prompt]{min-height:44px}
+.pwa-install-notice .pwa-notice-dismiss{min-width:44px;min-height:44px;padding:4px 8px;align-self:center;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;font:inherit;font-size:13px}
+.pwa-notice-dismiss:is(:hover,:focus-visible){color:var(--ink);background:var(--surface)}
+@media (display-mode:standalone){.pwa-install,.pwa-install-notice{display:none}}
+
+.pwa-guide{width:min(100%,820px);margin-inline:auto}
+.pwa-guide .back-link{min-height:44px;margin-bottom:12px}
+.pwa-guide-heading{display:flex;align-items:flex-start;gap:13px;margin-bottom:20px}
+.pwa-guide-heading img{display:block;flex-shrink:0;border-radius:12px}
+.pwa-guide-heading p{margin-top:5px;color:var(--muted)}
+.pwa-platforms{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.pwa-platforms a{display:inline-flex;align-items:center;justify-content:center;min-width:94px;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-weight:650}
+.pwa-platforms a:hover,.pwa-platforms a[aria-current]{border-color:#9aacff;background:var(--blue-soft);color:var(--blue-hover)}
+.pwa-guide-panel h2{margin:18px 0 10px}
+.pwa-guide-steps{display:grid;gap:12px;margin:0;padding:0;list-style:decimal inside}
+.pwa-guide-step{min-width:0;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.pwa-guide-step::marker{color:var(--blue-hover);font-weight:700}
+.pwa-guide-step h3{display:inline;font-size:15px}
+.pwa-guide-step p{margin-top:4px;color:var(--muted);line-height:1.5}
+.pwa-guide-image{display:block;max-width:min(100%,460px);height:auto;margin-top:10px;border:1px solid var(--line);border-radius:9px}
+.pwa-guide-done{display:flex;align-items:center;gap:8px;margin-top:16px;font-weight:650}
+.pwa-guide-done svg{color:var(--green)}
+.pwa-guide-note{margin-top:9px;color:var(--muted)}
+@media(min-width:980px){.pwa-guide-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.pwa-offline{min-height:100vh;margin:0;box-sizing:border-box;display:grid;place-items:center;padding:20px;background:#f7f8fa;color:#182133;font:16px/1.55 system-ui,sans-serif}
+.pwa-offline-card{box-sizing:border-box;width:min(100%,430px);padding:26px;background:#fff;border:1px solid #dfe3eb;border-radius:16px}
+.pwa-offline-card h1{margin:8px 0 14px;font-size:27px}
+.pwa-offline-card a{display:inline-block;margin:4px 0;color:#304ec5}

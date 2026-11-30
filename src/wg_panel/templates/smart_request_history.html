@@ -1,0 +1,19 @@
+{% set status_tones = {'pending': 'tag-pend', 'applying': 'tag-admin', 'approved': 'tag-ok', 'rejected': 'tag-pending'} %}
+<section class="panel form-panel" id="smart-request-history" aria-labelledby="smart-request-history-title">
+  <div class="section-heading"><h2 id="smart-request-history-title">{{ tr('family_request_history') }}</h2></div>
+  {% if proposals %}
+  <ul class="smart-request-history">
+    {% for item in proposals %}
+    <li>
+      <div>
+        {% if item.reason %}
+        <details><summary title="{{ tr('smart_member_history_comment') }}">{{ item.domain }}{{ icon('chevron', 14) }}</summary><p>{{ item.reason }}</p></details>
+        {% else %}<strong>{{ item.domain }}</strong>{% endif %}
+        <span class="smart-request-category">{{ tr('smart_category_' ~ (item.category or default_category(item.domain))) }}</span>
+      </div>
+      <span class="tag {{ status_tones.get(item.status, '') }}">{{ tr('family_request_status_' ~ item.status) }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">{{ tr('smart_member_empty') }}</p>{% endif %}
+</section>

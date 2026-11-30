@@ -40,16 +40,30 @@ def _normalize_ip(raw_ip):
         return ""
 
 
+def _cached_geo(ip):
+    with _geoip_lock:
+        entry = _geoip_cache.get(ip)
+        if entry and time.time() - entry["time"] < GEOIP_CACHE_TTL_SECS:
+            return entry["data"]
+    return None
+
+
+def _cached_endpoint():
+    with _endpoint_lock:
+        if _endpoint_cache["ips"] and time.time() - _endpoint_cache["time"] < GEOIP_CACHE_TTL_SECS:
+            return _endpoint_cache["ips"][0]
+    return _normalize_ip(os.getenv("WG_PANEL_PUBLIC_IP", ""))
+
+
 def lookup_ip_geo(ip):
     """Look up public IP metadata. Failures return an empty dict."""
     if not _is_public_ip(ip):
         return {}
 
     now = time.time()
-    with _geoip_lock:
-        cached = _geoip_cache.get(ip)
-        if cached and now - cached["time"] < GEOIP_CACHE_TTL_SECS:
-            return cached["data"]
+    cached = _cached_geo(ip)
+    if cached is not None:
+        return cached
 
     url = GEOIP_URL.format(ip=ip)
     try:
@@ -92,13 +106,16 @@ def lookup_ip_geo(ip):
     return data
 
 
-def build_registration_notification(username, reg_time, req):
+def build_registration_notification(username, reg_time, req, *, cached_only=False):
     """Build the Telegram text for a new VPN registration."""
     client_ip = get_client_ip(req)
     ip_chain = get_client_ip_chain(req)
-    geo = lookup_ip_geo(client_ip)
-    endpoint_ip = get_vpn_endpoint_ip() if not geo else ""
-    endpoint_geo = lookup_ip_geo(endpoint_ip) if endpoint_ip else {}
+    lookup = _cached_geo if cached_only else lookup_ip_geo
+    geo = lookup(client_ip)
+    endpoint_ip = ""
+    if not geo:
+        endpoint_ip = _cached_endpoint() if cached_only else get_vpn_endpoint_ip()
+    endpoint_geo = lookup(endpoint_ip) if endpoint_ip else {}
     ua = summarize_user_agent(req.user_agent.string or "")
 
     lines = [
@@ -124,7 +141,7 @@ def build_registration_notification(username, reg_time, req):
             ]
         )
     else:
-        lines.append("\U0001f4cd Location: `private VPN/local IP`")
+        lines.append("📍 Location: `unavailable`" if _is_public_ip(client_ip) else "📍 Location: `private VPN/local IP`")
         if endpoint_ip:
             lines.append(f"\U0001f6dc VPN Endpoint: `{_tg_code(endpoint_ip)}`")
         if endpoint_geo:

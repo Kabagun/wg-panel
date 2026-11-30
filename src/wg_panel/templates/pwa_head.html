@@ -1,0 +1,6 @@
+<meta name="application-name" content="Kabagun VPN">
+<meta name="apple-mobile-web-app-title" content="Kabagun VPN">
+<link rel="manifest" href="{{ url_for('pwa_manifest') }}">
+<link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='pwa-apple-touch-180.png', v='edge2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='pwa.css') }}">
+<script src="{{ url_for('static', filename='pwa.js', v='install-3') }}" data-account="{{ tour_account_key|default('') }}" data-pwa-worker="{{ url_for('pwa_service_worker') }}" defer></script>

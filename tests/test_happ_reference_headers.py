@@ -14,6 +14,7 @@ from test_happ_transports import VLESS
 
 from wg_panel import core, happ_runtime, traffic
 from wg_panel.happ_subscription_info import build_headers
+from wg_panel.i18n import t
 
 pytestmark = pytest.mark.family_archive
 
@@ -40,9 +41,9 @@ def test_public_control_bundle_header_and_page_report_seven_entries(runtime, mon
     assert set(routing['ProxyIp']) == {'10.8.0.1', '1.1.1.1', '8.8.8.8'}
     announcement = base64.b64decode(response.headers['announce'].removeprefix('base64:')).decode()
     assert '7 профилей' in announcement and 'контроль UDP без QUIC' in announcement
-    page = browser().get(f'/device/{PILOT}/happ', headers={'Accept-Language': 'ru'}).get_data(as_text=True)
-    assert 'Семь профилей' in page and 'диагностический тест без семейной фильтрации' in page
-    assert 'один из шести' not in page
+    page = browser().get(f'/device/{PILOT}/happ?section=modes', headers={'Accept-Language': 'ru'}).get_data(as_text=True)
+    assert t('device_dns_control', 'ru') in page
+    assert t('device_dns_comparison', 'ru') not in page
     assert len(browser(None).get(subscription(name=FOREIGN, mode='bundle')).get_json()) == 3
 
 

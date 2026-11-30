@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo
 
 from flask import Response, abort, flash, redirect, request, session, url_for
 
+from werkzeug.exceptions import NotFound
+from ..device_labels import device_label, validate_device_label
 from .. import core, happ_pilot, wireguard
 from ..account_policy import family_protection_enabled
 from ..auth import admin_required, approved_required
@@ -96,7 +98,10 @@ def happ_pilot_page():
 @core.app.route('/device/<wg_name>/happ')
 @approved_required
 def view_happ_device(wg_name):
-    device, user = _pilot_device(wg_name)
+    try:
+        device, user = _pilot_device(wg_name)
+    except NotFound:
+        return render_page('device_unavailable.html', 'device_unavailable_title'), 404
     mode = _mode(device)
     try:
         from ..happ_comparison import export_bundle
@@ -110,6 +115,7 @@ def view_happ_device(wg_name):
         return 'Happ configuration is unavailable.', 503
     import_url = 'happ://add/' + subscription_url
     from ..happ_runtime import transport_options
+    from .devices import device_rename_context
     return render_page('happ_device.html', 'happ_title', device=device, wg_name=wg_name,
                        transport=transport, transport_options=transport_options(device),
                        mode=mode, modes=[{'id': key, 'title_key': 'happ_mode_' + key.replace('-', '_'),
@@ -122,7 +128,8 @@ def view_happ_device(wg_name):
                        comparison_bundle=bool(comparison),
                        comparison_control=bool(comparison and len(comparison['configs']) == 7),
                        qr=happ_pilot.qr_for_link(import_url), owner_paused=False,
-                       owner_pause_pending=False, **shared_context)
+                       owner_pause_pending=False, **shared_context,
+                       **device_rename_context(device, user))
 
 
 def _response(device, mode, rules):
@@ -144,7 +151,7 @@ def _response(device, mode, rules):
                if comparison else happ_pilot.routing_header(device, mode, config))
     response.headers['routing'] = apply_routing_header(routing, geosite_trial)
     response.headers['profile-title'] = 'base64:' + base64.b64encode(
-        subscription_title(mode, comparison=bool(comparison)).encode('utf-8')).decode('ascii')
+        subscription_title(mode, comparison=bool(comparison), device_name=validate_device_label(device.get('display_label', ''))).encode('utf-8')).decode('ascii')
     response.headers['profile-update-interval'] = '1'
     response.headers['tun-enable'] = '1'
     # Happ's native TUN feeds the configured sniffing SOCKS inbound. The
@@ -218,7 +225,6 @@ def happ_device_access(wg_name, token):
     from flask import render_template
 
     from ..happ_device_access import device_access_token
-    from ..happ_subscription_info import profile_caption, profile_label
     from ..happ_subscription_usage import read_monthly_usage
     from ..traffic import fmt_bytes, load_traffic
     from ..ui import icon
@@ -242,15 +248,14 @@ def happ_device_access(wg_name, token):
         subscription_url = _subscription_url(device, user, 'bundle')
         import_url = 'happ://add/' + subscription_url
         response = Response(render_template(
-            'happ_device_access.html', device=device, usage=usage,
+            'happ_device_access.html', device=device, usage=usage, device_label=device_label,
             family_protection_enabled=family_protection_enabled(),
             period=local.strftime('%m.%Y'),
             observed=datetime.fromisoformat(usage['started_at']).astimezone(
                 ZoneInfo('Europe/Minsk')).strftime('%d.%m.%Y') if usage else None,
             subscription_url=subscription_url, import_url=import_url,
             qr=happ_pilot.qr_for_link(import_url), icon=icon, fmt_bytes=fmt_bytes,
-            profiles=[{'name': profile_label(mode), 'caption': profile_caption(mode)}
-                      for mode in happ_pilot.BUNDLE_MODES]), content_type='text/html; charset=utf-8')
+            tr=lambda key: t(key, 'ru')), content_type='text/html; charset=utf-8')
         response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
         return response
 
@@ -287,7 +292,7 @@ def update_happ_rules():
         flash(t('happ_rules_saved', core._lang()), 'ok')
     except ValueError:
         flash(t('happ_rules_failed', core._lang()), 'error')
-    return redirect(url_for('view_happ_device', wg_name=wg_name, mode=mode), code=303)
+    return redirect(url_for('view_happ_device', wg_name=wg_name, mode=mode, section='settings'), code=303)
 
 
 @core.app.route('/device/<wg_name>/happ/rotate', methods=['POST'])

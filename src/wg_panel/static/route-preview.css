@@ -1,0 +1,355 @@
+.route-preview {
+  --route-vpn: #a7b8ff;
+  --route-direct: #7ce3c7;
+  container: route-preview / inline-size;
+  min-inline-size: 0;
+  margin-block-start: 16px;
+  border: 1px solid #405582;
+  border-radius: 17px;
+  background: radial-gradient(ellipse at 86% 13%, #293a70, transparent 62%),
+    linear-gradient(128deg, #151e37, #1d2b4d);
+  color: #eef3ff;
+}
+
+.route-preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 18px 4px;
+}
+
+.route-preview-header h2 {
+  margin: 0;
+  font-size: clamp(17px, 3cqi, 21px);
+  line-height: 1.25;
+}
+
+.route-preview-motion {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 40px;
+  block-size: 40px;
+  padding: 0;
+  border: 1px solid #778db7;
+  border-radius: 50%;
+  background: #e7eeff0b;
+  color: inherit;
+}
+
+.route-preview-motion svg {
+  inline-size: 19px;
+  block-size: 19px;
+}
+
+.route-preview-motion:hover,
+.route-preview-modes button:hover:not([aria-pressed="true"]) {
+  background: #e7eeff21;
+}
+
+.route-preview :focus-visible {
+  outline: 2px solid #c0d0ff;
+  outline-offset: 3px;
+}
+
+.route-preview-modes,
+.route-preview-wireguard {
+  margin: 5px 18px 7px;
+}
+
+.route-preview-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  width: fit-content;
+  max-inline-size: calc(100% - 36px);
+  padding: 3px;
+  border: 1px solid #64749a;
+  border-radius: 11px;
+  background: #111a2ecc;
+}
+
+.route-preview-modes button {
+  min-inline-size: 0;
+  min-block-size: 38px;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #d3ddf2;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.route-preview-modes button[aria-pressed="true"] {
+  background: #eef3ff;
+  color: #192447;
+}
+
+.route-preview-wireguard {
+  align-content: center;
+  min-block-size: 46px;
+  color: #d3ddf2;
+  font-size: 14px;
+}
+
+.route-preview-map {
+  display: grid;
+  grid-template-columns: clamp(136px, 32%, 205px) minmax(24px, 1fr) clamp(103px, 26%, 156px);
+  min-block-size: 216px;
+  margin: 0 12px 4px;
+  border-radius: 12px;
+  background-image: radial-gradient(#bdceff3d .75px, transparent .95px);
+  background-position: center;
+  background-size: 13px 13px;
+}
+
+.route-preview-sources {
+  display: grid;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px;
+  padding-block: 4px;
+}
+
+.route-preview-source {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+  padding: 5px 4px;
+  border: 1px solid #52668d;
+  border-radius: 10px;
+  background: #1e2c48;
+  text-align: center;
+}
+
+.route-preview-source::after {
+  position: absolute;
+  inset-inline-end: -4px;
+  top: calc(50% - 3px);
+  z-index: 1;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--route-color, var(--route-vpn));
+  content: "";
+}
+
+.route-preview-marks {
+  display: flex;
+  justify-content: space-evenly;
+  align-items: start;
+  gap: 3px;
+  inline-size: 100%;
+}
+
+.route-preview-mark {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-inline-size: 0;
+  line-height: 1.1;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.route-preview-mark img,
+.route-preview-mark svg {
+  inline-size: 20px;
+  block-size: 20px;
+  object-fit: contain;
+}
+
+.route-preview-mark svg {
+  color: #a7c8ff;
+}
+
+.route-preview-hint {
+  color: #cbd7ee;
+  font-size: 10px;
+  line-height: 1.15;
+}
+
+.route-preview-lines {
+  display: block;
+  align-self: stretch;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: visible;
+}
+
+.route-preview [data-route-to="vpn"] {
+  --route-color: var(--route-vpn);
+}
+
+.route-preview [data-route-to="direct"] {
+  --route-color: var(--route-direct);
+}
+
+.route-preview [data-route-flow] {
+  color: var(--route-color);
+}
+
+.route-preview-track,
+.route-preview-trail {
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+
+.route-preview-track {
+  stroke-width: 7px;
+  opacity: .14;
+}
+
+.route-preview-trail {
+  stroke-width: 1.5px;
+  opacity: .82;
+}
+
+.route-preview:not([data-route-playing]) .route-preview-packet {
+  visibility: hidden;
+}
+
+.route-preview-destinations {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.route-preview-destination {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 42px;
+  padding: 5px 7px;
+  transform: translateY(-50%);
+  border: 1px solid #737fc2;
+  border-radius: 9px;
+  background: #2e3b6c;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.route-preview-destination svg {
+  flex: none;
+  color: var(--route-vpn);
+}
+
+.route-preview-destination[data-route-destination="vpn"] {
+  top: 32%;
+}
+
+.route-preview-destination[data-route-destination="direct"] {
+  top: 73%;
+  border-color: #5a988d;
+  background: #193c42;
+}
+
+.route-preview-destination[data-route-destination="direct"] svg {
+  color: var(--route-direct);
+}
+
+.route-preview-destination:not([data-route-active]) {
+  border-color: #52668d;
+  background: #202c47;
+  color: #bdcbe1;
+}
+
+.route-preview-destination:not([data-route-active]) svg {
+  color: inherit;
+}
+
+.route-preview-caption {
+  margin: 0 18px;
+  padding: 11px 0 13px;
+  border-block-start: 1px solid #7283ab75;
+  color: #e0e8fa;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+@container route-preview (max-width: 410px) {
+  .route-preview-header {
+    padding-inline: 11px;
+  }
+
+  .route-preview-modes,
+  .route-preview-wireguard,
+  .route-preview-caption {
+    margin-inline: 11px;
+  }
+
+  .route-preview-modes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: auto;
+    max-inline-size: none;
+  }
+
+  .route-preview-modes button {
+    padding-inline: 2px;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .route-preview-map {
+    grid-template-columns: minmax(0, 1fr) minmax(24px, .39fr) minmax(0, .79fr);
+    min-block-size: 209px;
+    margin-inline: 7px;
+  }
+
+  .route-preview-mark {
+    font-size: clamp(8px, 3.2cqi, 10px);
+    overflow-wrap: anywhere;
+  }
+
+  .route-preview-mark img,
+  .route-preview-mark svg {
+    inline-size: 17px;
+    block-size: 17px;
+  }
+
+  .route-preview-hint {
+    font-size: 9px;
+  }
+
+  .route-preview-destination {
+    padding-inline: 5px;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .route-preview-destination svg {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+
+  .route-preview-destination span {
+    min-inline-size: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-preview .route-preview-packet {
+    visibility: hidden;
+  }
+}
+
+@media (forced-colors: active) {
+  .route-preview [data-route-flow] {
+    color: CanvasText;
+  }
+
+  .route-preview-modes button[aria-pressed="true"] {
+    border-color: Highlight;
+    color: Highlight;
+  }
+}

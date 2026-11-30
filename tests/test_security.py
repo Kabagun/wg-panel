@@ -75,7 +75,7 @@ def test_webhook_cannot_reactivate_or_drop_revoking_account(monkeypatch, action)
     monkeypatch.setattr(telegram_route, "TG_CHAT_ID", "42")
     monkeypatch.setattr(telegram_route, "mutate_users", lambda callback: callback(state))
     monkeypatch.setattr(telegram_route, "answer_callback", lambda *_args: True)
-    monkeypatch.setattr(telegram_route, "edit_tg_message", lambda *_args: True)
+    monkeypatch.setattr(telegram_route, "edit_tg_message", lambda *_args, **_kw: True)
     response = app.test_client().post("/tg_webhook", json={"callback_query": {
         "id": "cb", "from": {"id": 42}, "data": action,
         "message": {"message_id": 10, "chat": {"id": 42}},
@@ -153,7 +153,7 @@ def test_webhook_requires_secret_private_chat_sender_and_one_time_token(monkeypa
     monkeypatch.setattr(telegram_route, "TG_CHAT_ID", "42")
     monkeypatch.setattr(telegram_route, "mutate_users", mutate)
     monkeypatch.setattr(telegram_route, "answer_callback", lambda *_args: True)
-    monkeypatch.setattr(telegram_route, "edit_tg_message", lambda *_args: True)
+    monkeypatch.setattr(telegram_route, "edit_tg_message", lambda *_args, **_kw: True)
     payload = {
         "callback_query": {
             "id": "cb",

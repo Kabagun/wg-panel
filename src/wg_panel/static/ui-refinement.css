@@ -1,0 +1,427 @@
+:root {
+  --line: #e2e6ee;
+  --muted: #616c80;
+  --control-radius: 10px;
+  --ui-icon: #4560ad;
+  --focus-ring: #5573e8;
+  --workspace-width: 1184px;
+  --workspace-gutter: clamp(20px, 3vw, 42px);
+  --surface-shadow: 0 1px 2px #20263308;
+}
+
+:focus-visible {
+  outline-color: var(--focus-ring);
+}
+
+.app-shell .main-content {
+  max-inline-size: calc(var(--workspace-width) + 2 * var(--workspace-gutter));
+  padding-inline: var(--workspace-gutter);
+  padding-block-start: clamp(25px, 3.4vw, 44px);
+}
+
+.app-shell .app-footer {
+  inline-size: min(calc(100% - 2 * var(--workspace-gutter)), var(--workspace-width));
+  margin-inline: auto;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  max-inline-size: calc(var(--workspace-width) + 2 * var(--workspace-gutter));
+  height: 100%;
+  margin-inline: auto;
+  padding-inline: var(--workspace-gutter);
+}
+
+.app-shell .topbar {
+  height: 64px;
+  padding: 0;
+  background: var(--surface);
+}
+
+.topbar .breadcrumb {
+  color: var(--muted);
+}
+
+.topbar .protocol-pill {
+  min-height: 30px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--muted);
+}
+
+.sidebar .brand {
+  gap: 9px;
+  margin-bottom: 28px;
+}
+
+.sidebar .brand-mark {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+}
+
+.sidebar .brand small {
+  letter-spacing: 1.2px;
+}
+
+.sidebar .nav-heading {
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+
+.sidebar .nav-link {
+  gap: 9px;
+  padding-inline: 10px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.sidebar .nav-link.active {
+  color: var(--blue-hover);
+}
+
+.sidebar .nav-link > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sidebar .sidebar-help {
+  font-size: 12px;
+}
+
+.sidebar .pwa-install :is(button, summary) {
+  width: 100%;
+}
+
+.app-body :is(.button, .search-field),
+.auth-body .button {
+  border-radius: var(--control-radius);
+}
+
+.app-body .button.secondary,
+.auth-body .button.secondary {
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.app-body .panel,
+.app-body .metric,
+.app-body .shortcut-card {
+  box-shadow: var(--surface-shadow);
+}
+
+.app-body .page-heading {
+  margin-bottom: clamp(18px, 2.6vw, 28px);
+}
+
+.page-heading > div:first-child {
+  min-width: 0;
+}
+
+.app-body .page-description {
+  margin-top: 6px;
+  line-height: 1.55;
+  font-size: clamp(13px, 1.3vw, 15px);
+}
+
+.app-body .section-heading {
+  margin-bottom: 16px;
+}
+
+.app-body .section-heading p {
+  line-height: 1.5;
+  font-size: 13px;
+}
+
+.app-body .search-field {
+  min-height: 44px;
+}
+
+.app-body .search-field input {
+  font-size: 14px;
+}
+
+.app-body :is(.form-stack input:not([type="checkbox"], [type="radio"]), .form-stack select,
+.form-stack textarea, .happ-rules-textarea, .happ-mode-controls select),
+.auth-body .form-stack input:not([type="checkbox"]) {
+  border-radius: var(--control-radius);
+  border-color: #d7deea;
+}
+
+.app-body :is(.form-stack>label, .label-row label, .form-stack>h3) {
+  font-size: 14px;
+}
+
+.app-body .form-stack > .field-help {
+  font-size: 13px;
+}
+
+.app-body .metric {
+  border-radius: 14px;
+}
+
+.app-body .metric-top,
+.app-body .metric-detail {
+  color: var(--muted);
+}
+
+.app-body .metric-value {
+  overflow-wrap: anywhere;
+  font-size: clamp(22px, 3vw, 33px);
+}
+
+.app-body .shortcut-card {
+  border-radius: 16px;
+}
+
+.app-body .shortcut-icon,
+.app-body .table-device-icon {
+  background: var(--blue-soft);
+  color: var(--ui-icon);
+}
+
+.app-body .shortcut-card p {
+  font-size: 13px;
+}
+
+.app-body .table-scroll {
+  max-width: 100%;
+  overscroll-behavior-inline: contain;
+}
+
+.app-body .table-scroll td {
+  overflow-wrap: anywhere;
+}
+
+.app-body .table-scroll th {
+  color: var(--muted);
+}
+
+.app-body .table-scroll .table-actions :is(.button, .icon-button) {
+  min-height: 44px;
+}
+
+.auth-body {
+  background: var(--canvas);
+}
+
+.auth-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-content: stretch;
+  width: min(100%, 1440px);
+  min-height: 100svh;
+  margin-inline: auto;
+}
+
+.auth-layout .auth-story {
+  gap: 20px;
+  background: #eef2fb;
+  border-color: var(--line);
+  padding: clamp(26px, 4vw, 62px);
+}
+
+.auth-story .auth-story-content > p,
+.auth-story .auth-features {
+  color: #566783;
+  font-size: 14px;
+}
+
+.auth-story .auth-story-content {
+  padding-block: 20px;
+}
+
+.auth-layout .auth-form-side {
+  padding: clamp(24px, 4vw, 64px);
+}
+
+.auth-layout .auth-card {
+  width: min(100%, 400px);
+  padding-block: 18px;
+}
+
+.auth-card .auth-symbol {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 14px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--ui-icon);
+  background: var(--blue-soft);
+}
+
+.auth-card :is(.auth-subtitle, .auth-bottom, .form-stack > label, .label-row label) {
+  font-size: 14px;
+}
+
+.auth-card .auth-subtitle {
+  margin-block: 7px 20px;
+  line-height: 1.55;
+}
+
+.auth-card .label-row a {
+  font-size: 13px;
+}
+
+.auth-card .form-stack :is(input:not([type="checkbox"], [type="hidden"]), .button) {
+  min-height: 46px;
+  font-size: 16px;
+}
+
+.auth-card .form-stack :is(.password-field, input:not([type="hidden"])) {
+  margin-bottom: 16px;
+}
+
+.auth-card .password-field input {
+  margin-bottom: 0;
+}
+
+.auth-card .form-stack > .field-help {
+  margin-block: -9px 16px;
+}
+
+.auth-card .auth-bottom {
+  margin-top: 19px;
+}
+
+.auth-form-side .auth-footnote {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (min-width: 761px) and (max-width: 1000px) {
+  :root {
+    --sidebar: 188px;
+    --workspace-gutter: 22px;
+  }
+
+  .sidebar .brand {
+    font-size: 17px;
+  }
+
+  .sidebar .brand small {
+    font-size: 7px;
+    letter-spacing: .8px;
+  }
+
+  .app-body .table-scroll td {
+    padding-block: 13px;
+  }
+}
+
+@media (min-width: 1600px) {
+  .app-body {
+    --frame-width: calc(var(--workspace-width) + 2 * var(--workspace-gutter) + var(--sidebar));
+    --frame-offset: max(0px, (100% - var(--frame-width)) / 2);
+  }
+
+  .app-body .sidebar {
+    inset-inline-start: var(--frame-offset);
+    border-inline-start: 1px solid var(--line);
+  }
+
+  .app-body .app-shell {
+    max-width: calc(var(--frame-width) - var(--sidebar));
+    margin-inline-start: calc(var(--frame-offset) + var(--sidebar));
+  }
+}
+
+@media (max-width: 900px) {
+  .auth-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .auth-layout .auth-story {
+    align-items: center;
+    padding: max(17px, env(safe-area-inset-top)) 20px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .auth-story :is(.auth-story-content, .auth-story-footer) {
+    display: none;
+  }
+
+  .auth-layout .auth-form-side {
+    justify-content: flex-start;
+    padding: 12px 20px max(18px, env(safe-area-inset-bottom));
+    background: var(--canvas);
+  }
+
+  .auth-layout .auth-card {
+    margin: 0 auto;
+  }
+
+  .auth-form-side .auth-footnote {
+    margin-top: auto;
+    padding-top: 14px;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --workspace-gutter: clamp(16px, 5vw, 24px);
+  }
+
+  .app-shell .main-content {
+    padding-block-start: 16px;
+  }
+
+  .mobile-header {
+    padding-inline: max(var(--workspace-gutter), env(safe-area-inset-left))
+      max(var(--workspace-gutter), env(safe-area-inset-right));
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .mobile-dock {
+    border-color: var(--line);
+  }
+
+  .mobile-dock-link {
+    color: var(--muted);
+  }
+
+  .mobile-dock-add {
+    color: var(--blue-hover);
+  }
+
+  .page-heading .eyebrow {
+    display: none;
+  }
+
+  .app-body .panel {
+    padding-inline: clamp(14px, 4vw, 22px);
+  }
+
+  .app-body .panel.connection-card {
+    padding-inline: 0;
+  }
+
+  .app-body .section-heading .search-field {
+    width: 100%;
+    max-width: none;
+  }
+
+  .app-body .search-field input,
+  .app-body :is(.form-stack input:not([type="checkbox"], [type="radio"]), .form-stack select,
+  .form-stack textarea, .happ-rules-textarea) {
+    font-size: 16px;
+  }
+
+  .app-body .table-scroll td::before {
+    font-size: 12px;
+    color: var(--muted);
+  }
+}

@@ -1,0 +1,27 @@
+<div id="catalog-results" data-summary="{{ tr('smart_catalog_search_count').format(count=match_count) }}">
+  {% for row in services %}
+  <details class="smart-catalog-group"{% if search_query and match_count <= 10 %} open{% endif %}>
+    <summary>
+      <span class="smart-catalog-mark" aria-hidden="true">
+        {% if row.mark %}<img src="{{ url_for('static', filename='route-' ~ row.mark ~ '.svg') }}" alt="" width="24" height="24">
+        {% else %}{{ icon('globe', 21) }}{% endif %}
+      </span>
+      <span class="smart-catalog-group-copy">
+        <strong>{{ row.title or tr('smart_category_' ~ row.categories[0]) }}</strong>
+        {% if row.title %}<span class="smart-catalog-group-category">{% for category in row.categories %}{{ tr('smart_category_' ~ category) }}{% if not loop.last %} · {% endif %}{% endfor %}</span>{% endif %}
+      </span>
+      <span class="smart-catalog-count" aria-label="{{ tr('smart_catalog_domain_count').format(count=row.domains|length) }}">{{ row.domains|length }}</span>
+      {{ icon('chevron', 16) }}
+    </summary>
+    <ul>{% for domain in row.domains %}<li>{{ domain }}</li>{% endfor %}</ul>
+  </details>
+  {% else %}
+  <div class="smart-catalog-no-results">
+    <p class="muted" role="status">{{ tr('smart_catalog_search_empty' if search_query or domain_count else 'smart_catalog_empty') }}</p>
+    {% if offer_proposal %}
+    <a class="button secondary" href="{{ url_for('smart_vpn_requests_page', propose=1, _anchor='smart-site-proposal') }}"
+       data-smart-empty-proposal>{{ icon('plus', 17) }}{{ tr('smart_request_new') }}</a>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>

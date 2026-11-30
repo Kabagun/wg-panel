@@ -3,7 +3,12 @@ import hmac
 from flask import request
 
 from ..core import TG_CHAT_ID, TG_WEBHOOK_SECRET, app, mutate_users
-from ..telegram import answer_callback, edit_tg_message, submit_background
+from ..telegram import (
+    answer_callback,
+    edit_tg_message,
+    registration_message_lock,
+    submit_background,
+)
 
 
 def _review_domain_request(request_id, decision, chat_id, message_id, kind='dns'):
@@ -59,6 +64,9 @@ def tg_webhook():
     if not TG_CHAT_ID or chat_id != str(TG_CHAT_ID) or actor_id != str(TG_CHAT_ID):
         return "forbidden", 403
 
+    message_id = message.get("message_id")
+    if type(message_id) is not int or message_id <= 0:
+        return "invalid", 400
     parts = str(callback.get("data") or "").split(":")
     action = parts[0] if parts else ""
     if action in {'dns', 'smart'}:
@@ -115,17 +123,18 @@ def tg_webhook():
         return username
 
     username = mutate_users(apply)
-    message_id = message.get("message_id")
     if not username:
         answer_callback(callback_id, "Already processed")
-        edit_tg_message(chat_id, message_id, "❓ Registration already processed or expired.")
         return "ok"
 
     if action == "approve":
         limit = "∞" if max_devices == -1 else str(max_devices)
         answer_callback(callback_id, f"✅ {username} approved")
-        edit_tg_message(chat_id, message_id, f"✅ *Approved:* `{username}`\nDevice limit: {limit}")
+        text = f"✅ *Approved:* `{username}`\nDevice limit: {limit}"
     else:
         answer_callback(callback_id, f"❌ {username} rejected")
-        edit_tg_message(chat_id, message_id, f"❌ *Rejected:* `{username}` — account deleted")
+        text = f"❌ *Rejected:* `{username}` — account deleted"
+    # An enrichment already in flight must finish before the final decision is displayed.
+    with registration_message_lock(message_id):
+        edit_tg_message(chat_id, message_id, text, remove_buttons=True)
     return "ok"

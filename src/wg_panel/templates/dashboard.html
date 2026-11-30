@@ -1,38 +1,76 @@
 {% extends 'base.html' %}
-{% from 'components.html' import heading, metric, flashes, search, no_results, guide, pause_notice, access_badge, account_protection, deletion_badge with context %}
+{% from 'components.html' import flashes, search, no_results, pause_notice, access_badge, account_protection, deletion_badge with context %}
+{% block page_assets %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+{% endblock %}
 {% block content %}
-{% call heading(tr('ui_devices'), tr('ui_dash_sub'), 'WIREGUARD / PERSONAL VPN') %}{% if can_add %}<a href="{{ url_for('add_device') }}" class="button primary">{{ icon('plus', 18) }}{{ tr('ui_add') }}</a>{% endif %}{% endcall %}
-{% if not paused %}{{ guide() }}{% endif %}
+<div class="dashboard-workspace" data-filter-scope>
+<header class="dashboard-heading">
+  <div class="dashboard-title">
+    <h1>{{ tr('ui_devices') }}</h1>
+    <span class="count-badge" title="{{ tr('dashboard_account_limit').format(limit=limit_text) }}{% if paused %}. {{ tr('ui_pause_limit_hint') }}{% endif %}">
+      <span aria-hidden="true">{{ devices|length }} / {{ '∞' if max_devices == -1 else max_devices }}</span>
+      <span class="sr-only">{{ tr('ui_configured') }} {{ devices|length }}. {{ tr('dashboard_account_limit').format(limit=limit_text) }}</span>
+    </span>
+  </div>
+  {% if devices %}<div class="dashboard-search">{{ search(tr('ui_search')) }}</div>{% endif %}
+  {% if can_add and devices %}<a href="{{ url_for('add_device') }}" class="button primary dashboard-add" data-tour-anchor="add">{{ icon('plus', 18) }}{{ tr('ui_add') }}</a>
+  {% elif not can_add and tour_account_key|default(false) %}<a href="{{ url_for('tour_example', screen='choose') }}" class="button primary dashboard-add" data-tour-fallback="add" hidden>{{ icon('plus', 18) }}{{ tr('ui_add') }}</a>{% endif %}
+</header>
 {{ flashes() }}
 {% if paused %}{{ pause_notice(pause_pending) }}{% endif %}
-<div class="metrics-grid{{ ' two-metrics' if not family_protection_enabled|default(false) }}">{{ metric(tr('ui_configured'), devices|length, 'devices', (devices|length|string) ~ ' / ' ~ limit_text) }}{% if paused %}{{ metric(tr('ui_limit'), limit_text, 'lock', tr('ui_pause_limit_hint'), 'slate') }}{% else %}{{ metric(tr('ui_available'), available, 'plus', tr('ui_available_hint'), 'slate') }}{% endif %}{% if family_protection_enabled|default(false) %}{{ metric(tr('ui_protected'), protected_count, 'shield', tr('ui_device_count'), 'green') }}{% endif %}</div>
-{% if not is_admin %}{{ account_protection(account_locked, url_for('update_account_safe_internet'), current_username, paused, protected_count > 0) }}{% endif %}
-{% if family_protection_enabled|default(false) and (account_locked or protected_count > 0) %}<p class="form-actions"><a class="button secondary" href="{{ url_for('family_dns_requests_page') }}">{{ icon('globe', 18) }}{{ tr('family_request_new') }}</a></p>{% endif %}
-<section class="devices-section" data-filter-scope>
-  <div class="section-heading"><div><h2>{{ tr('ui_your_devices') }} <span class="count-badge">{{ devices|length }}</span></h2><p>{{ tr('ui_manage_hint') }}</p></div>{% if devices %}{{ search(tr('ui_search')) }}{% endif %}</div>
+{% set warnings = namespace(any=false) %}
+<section class="devices-section" aria-labelledby="dashboard-devices-title">
+  <h2 class="sr-only" id="dashboard-devices-title">{{ tr('ui_your_devices') }}</h2>
   <div class="device-grid">
   {% for device in devices %}
     {% set is_happ_device = device.happ_pilot|default(false) or device.connection_type|default('wireguard') == 'happ' %}
-    <article class="device-card" data-search-item="{{ device.device }}">
-      <a class="device-card-main" href="{{ url_for('view_happ_device' if is_happ_device else 'view_device', wg_name=device.wg_name) }}" aria-labelledby="device-name-{{ loop.index }} device-action-{{ loop.index }}">
+    {% set days = (cleanup|default({})).get(device.wg_name) %}
+    {% set expires_soon = days is integer and 0 <= days <= 10 %}
+    {% if expires_soon %}{% set warnings.any = true %}{% endif %}
+    <article class="device-card{{ ' device-expires-soon' if expires_soon }}" data-search-item="{{ device.device }}">
+      <a class="device-card-main" href="{{ url_for('view_happ_device' if is_happ_device else 'view_device', wg_name=device.wg_name) }}" aria-labelledby="device-name-{{ loop.index }} device-open-{{ loop.index }}">
         <div class="device-card-body">
-          <div class="device-card-top"><span class="device-icon">{{ icon(device_icon(device.device), 27) }}</span>{% if paused %}{{ access_badge('attention' if pause_pending else 'paused') }}{% else %}<span class="device-protocol">{{ 'Happ' if is_happ_device else 'WireGuard' }}</span>{% endif %}</div>
-          <h3 id="device-name-{{ loop.index }}">{{ device.device }}</h3>
-          {% if device.deletion_protected %}{{ deletion_badge() }}{% endif %}
-          {% if family_protection_enabled|default(false) %}<div class="device-protection {{ 'is-protected' if device.safe_internet }}">{{ icon('shield', 16) }}{{ tr('safe_title' if device.safe_internet else 'ui_standard_dns') }}</div>{% endif %}
-          <dl class="device-connection"><div><dt>IP</dt><dd>{{ device.connection.address or '—' }}</dd></div><div><dt>DNS</dt><dd>{{ device.connection.dns or '—' }}</dd></div></dl>
+          <div class="device-identity">
+            <span class="device-icon">{{ icon(device_icon(device.device), 27) }}</span>
+            <div class="device-label">
+              <h3 id="device-name-{{ loop.index }}">{{ device.device }}</h3>
+              <span class="device-protocol">{{ 'Happ' if is_happ_device else 'WireGuard' }}</span>
+              {% if paused %}{{ access_badge('attention' if pause_pending else 'paused') }}{% endif %}
+              {% if device.deletion_protected %}{{ deletion_badge() }}{% endif %}
+              {% if family_protection_enabled|default(false) %}<div class="device-protection {{ 'is-protected' if device.safe_internet }}">{{ icon('shield', 16) }}{{ tr('safe_title' if device.safe_internet else 'ui_standard_dns') }}</div>{% endif %}
+            </div>
+          </div>
         </div>
-        <span class="device-action" id="device-action-{{ loop.index }}">{{ icon('qr', 17) }}{{ tr('ui_view_config' if paused else 'ui_manage') }}{{ icon('arrow', 16) }}</span>
+        <span class="sr-only" id="device-open-{{ loop.index }}">{{ tr('dashboard_open_device') }}</span>
+        <span class="dashboard-device-chevron" aria-hidden="true">{{ icon('chevron', 18) }}</span>
       </a>
-      <a class="icon-button" href="{{ url_for('download_happ_device', wg_name=device.wg_name, mode='bundle') if is_happ_device else url_for('download_device', wg_name=device.wg_name) }}" aria-label="{{ tr('happ_download_bundle' if is_happ_device else 'ui_download') }}: {{ device.device }}" title="{{ tr('happ_download_bundle' if is_happ_device else 'ui_download') }}">{{ icon('down', 18) }}</a>
+      <a class="button secondary device-profile-download" href="{{ url_for('download_happ_device', wg_name=device.wg_name, mode='bundle') if is_happ_device else url_for('download_device', wg_name=device.wg_name) }}" aria-labelledby="device-download-{{ loop.index }} device-name-{{ loop.index }}">{{ icon('down', 18) }}<span id="device-download-{{ loop.index }}">{{ tr('dashboard_download_profile') }}</span></a>
+      {% if expires_soon %}
+      <a class="device-expiry" href="#cleanup-help">
+        {{ icon('info', 16) }}<span>{{ tr('dashboard_cleanup_due') if days == 0 else tr('dashboard_cleanup_days').format(days=days) }}</span>
+        <span class="sr-only">{{ tr('dashboard_cleanup_title') }}</span>
+      </a>
+      {% endif %}
     </article>
   {% else %}
-    <div class="empty-state full-span"><span class="empty-icon">{{ icon('devices', 32) }}</span><h2>{{ tr('ui_empty_title') }}</h2><p>{{ tr('ui_empty_hint') }}</p>{% if can_add %}<a href="{{ url_for('add_device') }}" class="button primary">{{ icon('plus', 18) }}{{ tr('ui_add') }}</a>{% endif %}</div>
+    <div class="empty-state full-span"><span class="empty-icon">{{ icon('devices', 32) }}</span><h2>{{ tr('ui_empty_title') }}</h2>{% if can_add %}<p>{{ tr('ui_empty_hint') }}</p><a href="{{ url_for('add_device') }}" class="button primary dashboard-add" data-tour-anchor="add">{{ icon('plus', 18) }}{{ tr('ui_add') }}</a>{% endif %}</div>
   {% endfor %}
-  {% if devices and can_add %}<a href="{{ url_for('add_device') }}" class="add-device-card"><span class="add-circle">{{ icon('plus', 24) }}</span><strong>{{ tr('ui_connect_next') }}</strong><span>{{ tr('ui_add_hint') }}</span></a>{% endif %}
   </div>
   {{ no_results() }}
-  <p class="limit-note">{{ icon('clock', 17) }}<span>{{ tr('device_cleanup_policy') }}</span></p>
-  {% if not can_add and not paused %}<p class="limit-note">{{ icon('info', 17) }}{{ tr('dash_limit').format(n=max_devices) }}</p>{% endif %}
+  {% if not can_add and not paused %}<p class="limit-note">{{ icon('info', 17) }}{{ tr('dashboard_limit_zero' if max_devices == 0 else 'dashboard_limit_full') }}</p>{% endif %}
 </section>
+{% if warnings.any %}
+<section class="dashboard-cleanup-help" id="cleanup-help" aria-labelledby="cleanup-title" tabindex="-1">
+  <h2 id="cleanup-title">{{ tr('dashboard_cleanup_title') }}</h2>
+  <p>{{ tr('dashboard_cleanup_action') }}</p>
+</section>
+{% endif %}
+{% if family_protection_enabled|default(false) %}
+<div class="dashboard-protection">
+  {% if not is_admin %}{{ account_protection(account_locked, url_for('update_account_safe_internet'), current_username, paused, protected_count > 0) }}{% endif %}
+  {% if account_locked or protected_count > 0 %}<p class="form-actions"><a class="button secondary" href="{{ url_for('family_dns_requests_page') }}">{{ icon('globe', 18) }}{{ tr('family_request_new') }}</a></p>{% endif %}
+</div>
+{% endif %}
+</div>
 {% endblock %}

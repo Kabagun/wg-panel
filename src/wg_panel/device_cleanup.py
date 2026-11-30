@@ -112,6 +112,56 @@ def _save_state(devices):
     core.write_json_private(_state_path(), {"version": STATE_VERSION, "devices": devices})
 
 
+def cleanup_estimates(devices, user):
+    """Read the last successful observations without advancing the cleanup clock."""
+    trackers = _load_state()
+    generation = _generation()
+    now = datetime.now(UTC).timestamp()
+    estimates = {}
+    for name, meta in devices.items():
+        if not meta:
+            estimates[name] = "unknown"
+        elif not _eligible(meta, user):
+            estimates[name] = "exempt"
+        else:
+            estimates[name] = _days_remaining(name, meta, user, trackers.get(name), generation, now)
+    return estimates
+
+
+def _days_remaining(name, meta, user, record, generation, now):
+    if not isinstance(record, dict) or not generation or record.get("generation") != generation:
+        return "unknown"
+    observed, idle = record.get("last_successful_observation_at"), record.get("idle_since")
+    if (not _number(idle) or not _number(observed) or not idle <= observed <= now
+            or now - observed > MAX_OBSERVATION_GAP.total_seconds()):
+        return "unknown"
+    try:
+        members = [name]
+        if meta.get("happ_pilot"):
+            from .happ_peers import children_for_parent
+            members.extend(children_for_parent(name))
+        identities = []
+        for member in members:
+            key = connection_config.connection_details(
+                wireguard.get_config(member), include_public_key=True,
+            )["client_public_key"]
+            if not _key(key):
+                return "unknown"
+            identities.append(_observation_identity(key, user["account_id"]))
+        identity = (hashlib.sha256("\0".join(sorted(identities)).encode()).hexdigest()
+                    if meta.get("happ_pilot") else identities[0])
+    except (KeyError, OSError, ValueError):
+        return "unknown"
+    if identity != record.get("identity"):
+        return "unknown"
+    remaining = INACTIVITY_PERIOD.total_seconds() - (now - idle)
+    return max(0, math.ceil(remaining / timedelta(days=1).total_seconds()))
+
+
+def _observation_identity(key, account_id):
+    return hashlib.sha256((key + "\0" + account_id).encode()).hexdigest()
+
+
 def _eligible(meta, user):
     if not isinstance(meta, dict) or not isinstance(user, dict):
         return False
@@ -180,7 +230,7 @@ def _observe(name, owner, device, meta, users, peers, generation, details):
     expected = {f"{address.ip}/{address.max_prefixlen}" for address in addresses}
     if not expected or expected != peer["addresses"]:
         return None
-    identity = hashlib.sha256((key + "\0" + user["account_id"]).encode()).hexdigest()
+    identity = _observation_identity(key, user["account_id"])
     return {
         "identity": identity, "generation": generation,
         "rx": peer["rx"], "tx": peer["tx"], "handshake": peer["handshake"],

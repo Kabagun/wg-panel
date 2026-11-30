@@ -1,0 +1,10 @@
+{% macro catalog_search(endpoint, anchor, query, limit) %}
+<form class="smart-catalog-search" role="search" method="get" action="{{ url_for(endpoint, _anchor=anchor) }}" data-search-error="{{ tr('smart_catalog_search_error') }}">
+  <label class="search-field">
+    {{ icon('search', 18) }}
+    <span class="sr-only">{{ tr('smart_catalog_search_label') }}</span>
+    <input type="search" name="q" value="{{ query }}" maxlength="{{ limit }}" placeholder="{{ tr('smart_catalog_search_label') }}" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" aria-controls="catalog-results">
+  </label>
+  <span class="sr-only" aria-live="polite" data-search-status></span>
+</form>
+{% endmacro %}

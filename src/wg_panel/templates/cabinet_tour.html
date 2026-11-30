@@ -1,0 +1,24 @@
+{%- set ru = lang == 'ru' -%}
+<dialog class="cabinet-tour" data-cabinet-tour aria-labelledby="cabinet-tour-title"
+        data-tour-account="{{ tour_account_key }}" data-tour-session="{{ tour_session_key }}"
+        data-tour-first-visit="{{ 'true' if tour_first_visit else 'false' }}"
+        data-tour-home="{{ url_for('dashboard') }}" data-tour-example="{{ url_for('tour_example') }}"
+        data-tour-state-url="{{ url_for('tour_state') }}">
+  {{ csrf() }}
+  <div class="cabinet-tour-ring" data-tour-ring aria-hidden="true"></div>
+  <div class="cabinet-tour-pointer" data-tour-pointer aria-hidden="true"></div>
+  <section class="cabinet-tour-card" data-tour-card>
+    <div class="cabinet-tour-meta">
+      <span data-tour-count></span>
+      <button class="icon-button" type="button" data-tour-close
+              aria-label="{{ 'Закрыть обзор' if ru else 'Close guide' }}">{{ icon('close', 20) }}</button>
+    </div>
+    <h2 id="cabinet-tour-title" tabindex="-1"></h2>
+    <p id="cabinet-tour-description"></p>
+    <p class="cabinet-tour-feedback" data-tour-feedback role="status"></p>
+    <div class="cabinet-tour-actions">
+      <button class="button secondary small" type="button" data-tour-back hidden></button>
+      <button class="button primary small" type="button" data-tour-next hidden></button>
+    </div>
+  </section>
+</dialog>

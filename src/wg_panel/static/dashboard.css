@@ -1,0 +1,280 @@
+.dashboard-workspace {
+  container: dashboard / inline-size;
+  max-width: 1184px;
+  margin-inline: auto;
+}
+
+.dashboard-heading,
+.dashboard-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.dashboard-heading {
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.dashboard-title {
+  gap: 8px;
+  margin-inline-end: auto;
+}
+
+.dashboard-title .count-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: fit-content;
+  min-inline-size: 0;
+  min-block-size: 24px;
+  block-size: auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #eef1f6;
+  color: #536076;
+  font-size: 13px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dashboard-search {
+  width: 242px;
+  max-width: 100%;
+}
+
+.dashboard-search .search-field {
+  min-height: 46px;
+  max-width: none;
+  gap: 10px;
+  padding-inline: 14px;
+  border-radius: 11px;
+  color: var(--muted);
+}
+
+.dashboard-search .search-field input[type="search"] {
+  min-height: 44px;
+  padding: 8px 0;
+  font-size: 15px;
+}
+
+.dashboard-search input::placeholder {
+  color: var(--muted);
+}
+
+.dashboard-heading .dashboard-add {
+  min-height: 46px;
+  border-radius: 11px;
+}
+
+.dashboard-workspace .device-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.dashboard-workspace .device-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 0 16px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.dashboard-workspace .device-card-main {
+  grid-area: auto;
+  display: flex;
+  flex-direction: row;
+  align-self: stretch;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 12px 0 12px 16px;
+}
+
+.dashboard-workspace .device-card-body {
+  min-width: 0;
+  padding: 0;
+}
+
+.device-identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.dashboard-workspace .device-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  color: var(--blue-hover);
+  background: var(--blue-soft);
+}
+
+.device-label {
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  align-content: center;
+  gap: 2px;
+}
+
+.dashboard-workspace .device-label h3 {
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.dashboard-workspace .device-protocol {
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+
+.dashboard-workspace .device-label :is(.tag, .device-protection) {
+  max-width: 100%;
+  margin: 2px 0 0;
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-device-chevron {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 24px;
+  color: var(--muted);
+}
+
+.dashboard-workspace .device-card-main:is(:hover, :focus-visible) :is(h3, .dashboard-device-chevron) {
+  color: var(--blue-hover);
+}
+
+.dashboard-workspace .device-profile-download {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.dashboard-workspace .device-expires-soon {
+  border-color: #dc9994;
+  background: #fff6f5;
+}
+
+.device-expiry {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  min-height: 44px;
+  margin-inline-start: 14px;
+  color: #962c25;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.device-expiry:hover { color: #75211c; text-decoration: underline; }
+.dashboard-cleanup-help { margin-top: 20px; scroll-margin-block: 20px; }
+.dashboard-cleanup-help h2 { font-size: 16px; margin: 0 0 4px; }
+.dashboard-cleanup-help p { max-width: 64ch; margin: 0; color: var(--muted); }
+.dashboard-protection {
+  margin-top: 16px;
+}
+
+@container dashboard (max-width: 800px) {
+  .dashboard-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 14px 10px;
+  }
+
+  .dashboard-title {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard-search {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .dashboard-search:has(+ .dashboard-add) {
+    grid-column: 1;
+  }
+
+  .dashboard-search .search-field {
+    max-width: none;
+  }
+}
+
+@container dashboard (max-width: 620px) {
+  .dashboard-heading {
+    margin-bottom: 14px;
+  }
+
+  .dashboard-workspace .device-card {
+    gap: 8px;
+    padding-right: 12px;
+  }
+
+  .dashboard-workspace .device-card-main {
+    gap: 4px;
+    min-height: 60px;
+    padding: 12px 0 12px 12px;
+  }
+
+  .device-identity {
+    align-items: start;
+    gap: 8px;
+  }
+
+  .dashboard-workspace .device-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+  }
+
+  .dashboard-workspace .device-icon > svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .dashboard-workspace .device-label h3 {
+    font-size: 16px;
+  }
+
+  .dashboard-workspace .device-profile-download {
+    max-width: 8.75rem;
+    padding-inline: 8px;
+    gap: 5px;
+    font-size: 13px;
+  }
+}
+
+@container dashboard (max-width: 390px) {
+  .dashboard-workspace .device-profile-download {
+    max-width: 6rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .dashboard-workspace .dashboard-add {
+    display: none;
+  }
+
+  .dashboard-search:has(+ .dashboard-add) {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard-search .search-field input[type="search"] {
+    font-size: 16px;
+  }
+}

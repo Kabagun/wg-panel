@@ -1,97 +1,103 @@
 {% extends 'base.html' %}
-{% from 'components.html' import flashes, pause_notice, deletion_badge with context %}
-{% from 'happ_modes.html' import modes_guide with context %}
+{% from 'components.html' import flashes, pause_notice, deletion_badge, device_rename with context %}
+{% from 'device_setup.html' import device_setup_assets, device_tabs, app_installer, scan_profile with context %}
+{% block page_assets %}
+  {{ device_setup_assets('happ') }}
+  <link rel="stylesheet" href="{{ url_for('static', filename='happ-device.css') }}">
+{% endblock %}
 {% block content %}
-<div class="device-workspace happ-workspace">
+{% set preview = request.args.get('preview') == '1' %}
+{% set section = 'settings' if preview or request.args.get('rename') == '1' or request.args.get('section') in ['modes', 'settings'] else 'connect' %}
+{% set managed = shared_rules_managed|default(false) or happ_rules_managed|default(false) %}
+<div class="device-workspace happ-workspace" data-device-view data-device-section="{{ section }}">
   <a class="back-link" href="{{ url_for('dashboard') }}">{{ icon('back', 17) }}{{ tr('ui_back_devices') }}</a>
   <header class="device-heading">
-    <span class="device-heading-icon">{{ icon(device_icon(device.device), 29) }}</span>
-    <div><p class="eyebrow">HAPP · {{ tr('happ_pilot_badge') }}</p><h1>{{ device.device }}</h1>{% if device.deletion_protected %}{{ deletion_badge() }}{% endif %}</div>
+    <span class="device-heading-icon">{{ icon(device_icon(device_label(device)), 29) }}</span>
+    <div class="device-heading-title">
+      <p class="eyebrow">HAPP{% if not happ_public_enabled %} · {{ tr('happ_pilot_badge') }}{% endif %}</p>
+      <h1>{{ device_label(device) }}</h1>
+      {% if device.deletion_protected %}{{ deletion_badge() }}{% endif %}
+    </div>
   </header>
   {{ flashes() }}
   {% if owner_paused|default(false) %}{{ pause_notice(owner_pause_pending|default(false)) }}{% endif %}
+  {% if shared_rules|default(false) and shared_rules_status != 'current' %}
+  <p class="notice notice-error happ-compact-status" role="status">{{ tr('happ_shared_delayed') }}</p>
+  {% endif %}
+  {% if is_admin and managed and shared_rules_publication|default(false) and shared_rules_publication.status == 'error' %}
+  <p class="notice notice-error happ-compact-status" role="status">{{ tr('happ_admin_publication_error') }}. <a href="{{ url_for('admin_happ_rules') }}">{{ tr('happ_admin_manage') }}</a></p>
+  {% endif %}
+  {{ device_tabs('happ', wg_name, section) }}
 
-  <section class="panel happ-import-panel" aria-labelledby="happ-import-title">
-    <h2 id="happ-import-title">{{ tr('happ_import_title') }}</h2>
-    <p class="happ-panel-intro">{{ tr('happ_import_hint') }}</p>
-    <p class="happ-panel-intro">{{ tr('happ_bundle_server_note') }}</p>
-    <div class="happ-import-layout">
-      <div class="happ-import-qr">
-        {% if qr %}<img src="{{ qr }}" alt="{{ tr('happ_qr_alt') }}" width="240" height="240">{% else %}<div class="qr-unavailable">{{ icon('qr', 40) }}<p>{{ tr('happ_qr_unavailable') }}</p></div>{% endif %}
-        <p>{{ tr('happ_qr_hint') }}</p>
-      </div>
-      <div class="happ-import-instructions">
-        <ol class="happ-setup-steps"><li>{{ tr('happ_setup_import') }}</li><li>{{ tr('happ_setup_pc') }}</li><li>{{ tr('happ_setup_tunnel') }}</li></ol>
-        <div class="happ-import-actions">
+  {% if section == 'connect' %}
+  <div class="panel device-setup-panel">
+    {{ app_installer('happ', wg_name) }}
+    <section class="setup-step" aria-labelledby="happ-import-title">
+      <span class="setup-number" aria-hidden="true">2</span>
+      <div class="setup-step-body">
+        <h2 id="happ-import-title">{{ tr('device_add_profile') }}</h2>
+        {% set desktop = device_installer('happ').platform in ['windows', 'macos', 'linux'] %}
+        <p><span data-import-for="desktop"{% if not desktop %} hidden{% endif %}>{{ tr('happ_after_desktop_import') }}</span>
+          <span data-import-for="mobile"{% if desktop %} hidden{% endif %}>{{ tr('happ_after_import') }}</span></p>
+        <div class="setup-actions happ-profile-actions">
           <a class="button primary" href="{{ import_url }}">{{ icon('plus', 18) }}{{ tr('happ_open_app') }}</a>
-          <button type="button" class="button secondary" data-copy-target="happ-subscription-url" data-copy-success="{{ tr('happ_subscription_copied') }}" data-copy-error="{{ tr('happ_copy_error') }}">{{ icon('copy', 18) }}{{ tr('happ_copy_subscription') }}</button>
-          <a class="button secondary" href="{{ url_for('download_happ_device', wg_name=wg_name, mode='bundle') }}">{{ icon('down', 18) }}{{ tr('happ_download_bundle') }}</a>
+          <button type="button" class="button secondary" data-copy-target="happ-subscription-url" data-copy-success="{{ tr('happ_subscription_copied') }}" data-copy-error="{{ tr('happ_copy_error') }}">{{ icon('copy', 17) }}{{ tr('happ_compact_copy') }}</button>
+          <a class="happ-profile-download" href="{{ url_for('download_happ_device', wg_name=wg_name, mode='bundle') }}">{{ icon('down', 16) }}{{ tr('device_profile_file') }}</a>
         </div>
         <p class="copy-toast" data-copy-status role="status" aria-live="polite"></p>
+        <span id="happ-subscription-url" hidden>{{ subscription_url }}</span>
+        <noscript><label>{{ tr('happ_show_subscription') }} <input type="text" value="{{ subscription_url }}" readonly></label></noscript>
+        <p class="happ-privacy">{{ icon('lock', 14) }}{{ tr('device_private_account' if account_link_enabled|default(false) else 'device_private_profile') }}</p>
       </div>
-    </div>
-    <p class="field-help happ-private-note">{{ icon('lock', 15) }}{{ tr('happ_private_subscription') }}</p>
-    <details class="happ-private-details"><summary>{{ tr('happ_show_subscription') }}</summary><pre id="happ-subscription-url"><code>{{ subscription_url }}</code></pre></details>
-    {% for option in transport_options|default([]) %}{% if option.id == transport|default('') %}
-    <details class="happ-private-details happ-technical-details"><summary>{{ tr('happ_technical_details') }}</summary><dl class="config-values"><div><dt>{{ tr('happ_selected_transport') }}</dt><dd>{{ option.title }}</dd></div></dl></details>
-    {% endif %}{% endfor %}
-  </section>
+    </section>
+    {{ scan_profile('happ', qr) }}
+  </div>
 
-  {{ modes_guide('happ-device-modes', device.safe_internet, comparison=comparison_bundle|default(false), control=comparison_control|default(false)) }}
-  {% if shared_rules_managed|default(false) %}<p class="form-actions"><a class="button secondary" href="{{ url_for('smart_vpn_requests_page') }}">{{ icon('globe', 18) }}{{ tr('smart_request_new') }}</a></p>{% endif %}
-
-  <section class="panel happ-rules-panel" aria-labelledby="happ-rules-title">
-    {% if shared_rules|default(false) %}
-    {% set shared_managed = shared_rules_managed|default(happ_rules_managed|default(false)) %}
-    <div class="happ-mode-heading"><h2 id="happ-rules-title">{{ tr('happ_shared_title') }}</h2><span class="count-badge" aria-label="{{ tr('happ_rules_count') }}">{{ proxy_rules|length }}</span></div>
-    <p class="happ-panel-intro">{{ tr('happ_shared_scope') }}</p>
-    <p class="notice {{ 'notice-success' if shared_rules_status == 'current' else 'notice-error' }}" role="status">{{ tr('happ_shared_current' if shared_rules_status == 'current' else 'happ_shared_delayed') }}</p>
-    <div class="config-summary-grid">
-      <dl class="config-values">{% if not shared_managed %}<div><dt>{{ tr('happ_shared_checked') }}</dt><dd>{{ shared_rules_checked }}</dd></div>{% endif %}<div><dt>{{ tr('happ_shared_modified' if shared_managed else 'happ_shared_updated') }}</dt><dd>{{ shared_rules_updated }}</dd></div></dl>
-      {% if is_admin %}<dl class="config-values"><div><dt>{{ tr('happ_shared_revision') }}</dt><dd>{{ shared_rules_revision }}</dd></div><div><dt>{{ tr('happ_admin_publication' if shared_managed else 'happ_shared_source') }}</dt><dd>{% if shared_rules_source_link %}<a href="{{ shared_rules_source_link }}" target="_blank" rel="noopener noreferrer">{{ tr('happ_shared_github') }} ↗</a>{% else %}{{ tr('happ_shared_source_managed') }}{% endif %}</dd></div></dl>{% endif %}
-    </div>
-    <p class="happ-panel-intro">{{ tr('happ_admin_client_refresh' if shared_managed else 'happ_shared_refresh') }}</p>
-    {% if not is_admin %}<p class="field-help">{{ tr('happ_member_rules_note') }}</p>
-    {% elif shared_managed %}
-    <p class="field-help">{{ tr('happ_admin_site_edit') }}</p>
-    {% if shared_rules_publication|default(false) %}<p class="field-help">{{ tr('happ_admin_publication') }}: {{ tr('happ_admin_publication_' ~ shared_rules_publication.status) }}</p>{% endif %}
-    <p class="form-actions"><a class="button secondary" href="{{ url_for('admin_happ_rules') }}">{{ icon('globe', 18) }}{{ tr('happ_admin_manage') }}</a></p>
-    {% else %}<p class="field-help">{{ tr('happ_shared_edit') }}</p>{% endif %}
-    <details class="happ-private-details"><summary>{{ tr('happ_shared_show') }}</summary><pre aria-label="{{ tr('happ_shared_title') }}"><code>{{ rules_text }}</code></pre></details>
-    {% else %}
-    <div class="happ-mode-heading"><h2 id="happ-rules-title">{{ tr('happ_rules_title') }}</h2><span class="count-badge" aria-label="{{ tr('happ_rules_count') }}">{{ proxy_rules|length }}</span></div>
-    <p class="happ-panel-intro">{{ tr('happ_rules_scope') }}</p>
-    {% if is_admin %}<form method="post" action="{{ url_for('update_happ_rules') }}" class="happ-rules-form">
-      {{ csrf() }}<input type="hidden" name="revision" value="{{ rules_revision }}"><input type="hidden" name="wg_name" value="{{ wg_name }}"><input type="hidden" name="mode" value="{{ mode }}">
-      <label for="happ-rules">{{ tr('happ_rules_label') }}</label>
-      <textarea class="happ-rules-textarea" id="happ-rules" name="rules" rows="7" spellcheck="false" autocomplete="off" aria-describedby="happ-rules-help" placeholder="example.org&#10;192.0.2.0/24">{{ rules_text }}</textarea>
-      <p class="field-help" id="happ-rules-help">{{ tr('happ_rules_format') }}</p>
-      <button type="submit" class="button primary">{{ icon('check', 18) }}{{ tr('happ_save_rules') }}</button>
-    </form>{% else %}<p class="field-help">{{ tr('happ_member_rules_note') }}</p><details class="happ-private-details"><summary>{{ tr('happ_shared_show') }}</summary><pre><code>{{ rules_text }}</code></pre></details>{% endif %}
+  {% else %}
+  <div class="panel happ-tools happ-settings">
+    {% if rename_revision|default(none) %}
+    <div class="happ-setting"><div><h2>{{ tr('ui_device_name') }}</h2><p dir="auto">{{ device_label(device) }}</p></div>{{ device_rename(device_label(device), wg_name, mode) }}</div>
     {% endif %}
-    {% if family_protection_enabled %}<p class="happ-dns-note">{{ icon('info', 18) }}<span>{{ tr('happ_routing_dns_note') }}{% if is_admin %} <a href="{{ url_for('admin_family_dns') }}">{{ tr('family_dns_title') }}{{ icon('arrow', 14) }}</a>{% endif %}</span></p>{% endif %}
-  </section>
-
-  <section class="panel happ-config-panel" aria-labelledby="happ-config-title">
-    <h2 id="happ-config-title">{{ tr('happ_config_title') }}</h2>
-    <p class="happ-panel-intro">{{ tr('happ_config_hint') }}</p>
-    {% if comparison_bundle|default(false) %}<p class="field-help">{{ tr('happ_comparison_control_preview' if comparison_control|default(false) else 'happ_comparison_preview') }}</p>{% endif %}
-    <form method="get" action="{{ url_for('view_happ_device', wg_name=wg_name) }}" class="happ-mode-form">
-      <label for="happ-mode">{{ tr('happ_mode_label') }}</label>
-      <div class="happ-mode-controls"><select id="happ-mode" name="mode" aria-describedby="happ-mode-help">{% for option in modes %}<option value="{{ option.id }}"{% if mode == option.id %} selected{% endif %}{% if not option.enabled %} disabled{% endif %}>{{ tr(option.title_key) }}</option>{% endfor %}</select><button type="submit" class="button secondary">{{ tr('happ_mode_apply') }}</button></div>
-      <p class="field-help" id="happ-mode-help">{{ tr('happ_mode_custom_private_help' if mode == 'custom' and not shared_rules|default(false) else 'happ_mode_' ~ (mode|replace('-', '_')) ~ '_help') }}</p>
-    </form>
-    <button type="button" class="button secondary" data-copy-target="happ-config-block" data-copy-success="{{ tr('happ_config_copied') }}" data-copy-error="{{ tr('happ_copy_error') }}">{{ icon('copy', 18) }}{{ tr('happ_copy_json') }}</button>
-    <a class="button secondary" href="{{ url_for('download_happ_device', wg_name=wg_name, mode=mode) }}">{{ icon('down', 18) }}{{ tr('happ_download_preview') }}</a>
-    <p class="copy-toast" data-copy-status role="status" aria-live="polite"></p>
-    <details class="happ-private-details"><summary>{{ tr('happ_show_json') }}</summary><pre id="happ-config-block" tabindex="0" aria-label="{{ tr('happ_config_title') }}"><code>{{ config_json }}</code></pre></details>
-  </section>
-
-  <section class="panel happ-subscription-panel" aria-labelledby="happ-subscription-title">
-    <h2 id="happ-subscription-title">{{ tr('happ_subscription_title') }}</h2>
-    <p class="happ-panel-intro">{{ tr('happ_rotate_hint') }}</p>
-    <form method="post" action="{{ url_for('rotate_happ_subscription', wg_name=wg_name) }}" class="happ-rotate-form">{{ csrf() }}<input type="hidden" name="mode" value="{{ mode }}"><button type="submit" class="button secondary">{{ icon('key', 18) }}{{ tr('happ_rotate_subscription') }}</button></form>
-  </section>
-  {% if not current_paused %}<div class="device-footer"><p>{{ tr('ui_danger_hint') }}</p><a class="button danger-outline small" href="{{ url_for('confirm_device_deletion', wg_name=wg_name) }}" data-delete-open>{{ icon('trash', 16) }}{{ tr('ui_danger') }}</a></div>{% endif %}
+    <div class="happ-setting"><div><h2>{{ tr('happ_subscription_title') }}</h2><p>{{ tr('device_rotate_effect') }}</p></div>
+      <form method="post" action="{{ url_for('rotate_happ_subscription', wg_name=wg_name) }}">{{ csrf() }}<input type="hidden" name="mode" value="{{ mode }}"><button type="submit" class="button secondary small">{{ icon('key', 16) }}{{ tr('happ_rotate_subscription') }}</button></form>
+    </div>
+    {% if managed and is_admin %}
+    <a class="happ-request-link" href="{{ url_for('admin_happ_rules') }}">{{ icon('globe', 16) }}{{ tr('happ_admin_manage') }}</a>
+    {% elif not managed %}
+    <details class="happ-tool">
+      <summary>{{ tr('happ_shared_title' if shared_rules|default(false) else 'happ_rules_title') }} <span class="count-badge">{{ proxy_rules|length }}</span></summary>
+      {% if is_admin and device.owner == current_username and not shared_rules|default(false) %}
+      <form method="post" action="{{ url_for('update_happ_rules') }}" class="form-stack">
+        {{ csrf() }}<input type="hidden" name="revision" value="{{ rules_revision }}"><input type="hidden" name="wg_name" value="{{ wg_name }}"><input type="hidden" name="mode" value="{{ mode }}">
+        <label for="happ-rules">{{ tr('happ_rules_label') }}</label>
+        <textarea id="happ-rules" name="rules" rows="5" spellcheck="false" aria-describedby="happ-rules-help">{{ rules_text }}</textarea>
+        <p class="field-help" id="happ-rules-help">{{ tr('happ_rules_format') }}</p>
+        <button class="button secondary" type="submit">{{ tr('happ_save_rules') }}</button>
+      </form>
+      {% else %}<pre tabindex="0" aria-label="{{ tr('happ_rules_label') }}"><code>{{ rules_text }}</code></pre>{% endif %}
+      {% if is_admin and shared_rules|default(false) %}
+      <dl class="config-values">
+        <div><dt>{{ tr('happ_shared_checked') }}</dt><dd>{{ shared_rules_checked }}</dd></div>
+        <div><dt>{{ tr('happ_shared_updated') }}</dt><dd>{{ shared_rules_updated }}</dd></div>
+        <div><dt>{{ tr('happ_shared_revision') }}</dt><dd>{{ shared_rules_revision }}</dd></div>
+        {% if shared_rules_source_link %}<div><dt>{{ tr('happ_shared_source') }}</dt><dd><a href="{{ shared_rules_source_link }}" target="_blank" rel="noopener noreferrer">{{ tr('happ_shared_github') }} ↗</a></dd></div>{% endif %}
+      </dl>
+      {% endif %}
+    </details>
+    {% endif %}
+    {% if is_admin and comparison_bundle|default(false) %}
+    <p class="field-help">{{ tr('device_dns_control' if comparison_control|default(false) else 'device_dns_comparison') }}</p>
+    {% endif %}
+    {% if preview %}
+    <section class="happ-preview" id="profile-file" aria-label="{{ tr('happ_show_json') }}">
+        <strong>{{ tr('happ_mode_' ~ mode|replace('-', '_')) }}</strong>
+        <button type="button" class="button secondary small" data-copy-target="happ-config-block" data-copy-success="{{ tr('happ_config_copied') }}" data-copy-error="{{ tr('happ_copy_error') }}">{{ icon('copy', 16) }}{{ tr('happ_copy_json') }}</button>
+        <p class="copy-toast" data-copy-status role="status" aria-live="polite"></p>
+        <pre id="happ-config-block" tabindex="0"><code>{{ config_json }}</code></pre>
+    </section>
+    {% endif %}
+    {% if not current_paused %}<div class="happ-setting"><p>{{ tr('ui_danger_hint') }}</p><a class="button danger-outline small" href="{{ url_for('confirm_device_deletion', wg_name=wg_name) }}" data-delete-open>{{ icon('trash', 16) }}{{ tr('ui_danger') }}</a></div>{% endif %}
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

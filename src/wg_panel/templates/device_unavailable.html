@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="empty-state" aria-labelledby="device-unavailable-title">
+  <span class="empty-icon" aria-hidden="true">{{ icon('devices', 32) }}</span>
+  <h1 id="device-unavailable-title">{{ tr('device_unavailable_title') }}</h1>
+  <p>{{ tr('device_unavailable_help') }}</p>
+  <a class="button primary" href="{{ url_for('dashboard') }}">{{ tr('ui_back_devices') }}</a>
+</section>
+{% endblock %}

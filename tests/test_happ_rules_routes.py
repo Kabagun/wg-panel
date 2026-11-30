@@ -4,11 +4,11 @@ import copy
 import hashlib
 import re
 import subprocess
-from html import unescape
 from types import SimpleNamespace
 
 import pytest
 from flask import session
+from test_dashboard import DashboardHTML
 from werkzeug.datastructures import MultiDict
 
 from wg_panel import app, core, happ_pilot, happ_shared_rules
@@ -164,8 +164,12 @@ def test_get_reads_status_and_renders_versioned_forms_without_mutation(runtime):
 
 
 def test_managed_admin_navigation_is_visible_on_its_page(runtime):
-    body = browser().get("/admin/happ-rules").get_data(as_text=True)
-    assert re.search(r'<a class="nav-link active" href="/admin/happ-rules" aria-current="page">', body)
+    document = DashboardHTML(browser().get("/admin/happ-rules").get_data(as_text=True))
+    link, = [node for node in document.with_class("nav-link")
+             if node["tag"] == "a" and node["attrs"].get("href") == "/admin/happ-rules"]
+    assert "active" in link["attrs"]["class"].split()
+    assert link["attrs"].get("aria-current") == "page"
+    assert link["attrs"].get("data-tour-anchor") == "sites"
 
 
 @pytest.mark.parametrize("operation,domain", [("add", "new.example.org"), ("remove", "example.org")])
@@ -295,7 +299,7 @@ def test_shared_device_panel_distinguishes_site_managed_list_from_legacy_github_
     runtime, monkeypatch, managed, lang,
 ):
     monkeypatch.setattr(happ_shared_rules, "managed_mode", lambda: managed)
-    with app.test_request_context("/device/synthetic-pilot/happ"):
+    with app.test_request_context("/device/synthetic-pilot/happ?section=modes"):
         session.update(user="operator", account_id=core.load_users()["operator"]["account_id"],
                        session_version=1, _csrf_token=CSRF)
         page = render_page(
@@ -312,15 +316,27 @@ def test_shared_device_panel_distinguishes_site_managed_list_from_legacy_github_
             shared_rules_source_link="https://github.com/example-owner/example-repo/blob/main/routing-domains.txt",
             shared_rules_publication={"status": "error"},
         )
-    panel = re.search(r'<section class="panel happ-rules-panel".*?</section>', page, re.DOTALL)[0]
-    assert "<form" not in panel and "<textarea" not in panel
-    assert t("happ_shared_current", lang) in unescape(panel)
+    document = DashboardHTML(page)
+    settings, = document.with_class("happ-settings")
+    tools = [node for node in document.with_class("happ-tool") if "id" not in node["attrs"]]
+    controls = document.within(settings)
+    links = {node["attrs"]["href"]: node for node in controls if node["tag"] == "a"}
+    source_url = "https://github.com/example-owner/example-repo/blob/main/routing-domains.txt"
     if managed:
-        assert 'href="/admin/happ-rules"' in panel
-        assert t("happ_admin_site_edit", lang) in unescape(panel)
-        assert t("happ_admin_publication_error", lang) in unescape(panel)
-        assert t("happ_shared_edit", lang) not in unescape(panel)
-        assert t("happ_shared_checked", lang) not in unescape(panel)
+        assert not tools and source_url not in links
+        assert links["/admin/happ-rules"]["text"] == t("happ_admin_manage", lang)
+        assert "example.org" not in settings["text"]
+        status, = document.with_class("happ-compact-status")
+        assert t("happ_admin_publication_error", lang) in status["text"]
+        assert not any(parent["tag"] == "details" for parent in status["ancestors"])
     else:
-        assert 'href="/admin/happ-rules"' not in panel
-        assert t("happ_shared_edit", lang) in unescape(panel)
+        panel, = tools
+        assert panel["tag"] == "details" and "open" not in panel["attrs"]
+        assert not any(node["tag"] in {"form", "textarea"} for node in document.within(panel))
+        assert t("happ_shared_title", lang) in panel["text"]
+        assert "example.org" in panel["text"]
+        assert t("happ_shared_revision", lang) in panel["text"]
+        assert set(links[source_url]["attrs"]["rel"].split()) == {"noopener", "noreferrer"}
+        assert "/admin/happ-rules" not in links
+        assert t("happ_shared_checked", lang) in panel["text"]
+        assert t("happ_shared_updated", lang) in panel["text"]

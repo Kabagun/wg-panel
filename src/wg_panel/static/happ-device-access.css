@@ -14,3 +14,94 @@
 .happ-access-footer{padding:24px;text-align:center;font-size:13px;color:var(--muted)}
 @media(max-width:850px){.happ-access-modes{grid-template-columns:1fr}.happ-access-connect{gap:24px;padding:24px;grid-template-columns:200px minmax(0,1fr)}.happ-access-qr img{width:192px;height:192px}}
 @media(max-width:580px){.happ-access-header{padding:16px}.happ-access-header strong{font-size:17px}.happ-access-header .button{font-size:12px;padding:10px}.happ-access-main{padding:28px 16px 12px}.happ-access-connect{grid-template-columns:1fr}.happ-access-connect>div:last-child{text-align:center}.happ-access-connect .form-actions{justify-content:center}.happ-access-traffic{padding:24px}.happ-access-traffic dl{grid-template-columns:1fr;gap:18px}.happ-access-traffic dl>div{display:flex;align-items:center;justify-content:space-between;gap:12px}.happ-access-traffic dd{font-size:23px;margin:0}}
+
+.happ-access-body {
+  --line: #e2e6ee;
+  --muted: #616c80;
+}
+
+.happ-access-header {
+  gap: 12px;
+  padding-block: 12px;
+  padding-inline: max(16px, calc((100% - 1040px) / 2));
+}
+
+.happ-access-header strong {
+  gap: 8px;
+}
+
+.happ-access-main {
+  max-width: 1080px;
+}
+
+.happ-access-main .device-heading > div {
+  min-width: 0;
+}
+
+.happ-access-body .button {
+  min-height: 44px;
+  border-radius: 10px;
+}
+
+.happ-access-status span {
+  padding: 5px 9px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.happ-access-connect h2 {
+  margin-block: 4px 6px;
+}
+
+.happ-access-connect p,
+.happ-access-modes p {
+  line-height: 1.55;
+}
+
+.happ-access-qr img {
+  height: auto;
+}
+
+.happ-access-modes {
+  gap: 12px;
+}
+
+.happ-access-modes article {
+  padding: clamp(16px, 3vw, 24px);
+}
+
+.happ-access-modes h2 {
+  margin-bottom: 6px;
+}
+
+.happ-access-traffic dl > div {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--canvas);
+}
+
+.happ-access-traffic dd {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 580px) {
+  .happ-access-connect > div:last-child {
+    grid-row: 1;
+    text-align: start;
+  }
+
+  .happ-access-connect .form-actions {
+    display: grid;
+  }
+
+  .happ-access-connect .happ-access-qr {
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .happ-access-traffic dd {
+    font-size: 17px;
+    text-align: end;
+  }
+}

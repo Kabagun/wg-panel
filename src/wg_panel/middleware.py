@@ -1,3 +1,5 @@
+from time import monotonic
+
 from flask import g, redirect, request, url_for
 
 from .auth import _current_user
@@ -13,6 +15,8 @@ def safe_dns_unavailable(_error):
 
 @app.before_request
 def limit_concurrent_requests():
+    if request.method == "POST" and request.endpoint in {"tg_webhook", "register", "forgot", "reset_password"}:
+        g.notification_started = monotonic()
     if not _request_slots.acquire(blocking=False):
         return "Server is busy. Please retry in a moment.", 503, {"Retry-After": "5"}
     g._request_slot_acquired = True
@@ -39,6 +43,9 @@ def enforce_csrf():
 
 @app.after_request
 def add_security_headers(response):
+    if (started := getattr(g, "notification_started", None)) is not None:
+        elapsed = (monotonic() - started) * 1000
+        print(f"notification_request route={request.endpoint} status={response.status_code} duration_ms={elapsed:.1f}", flush=True)
     response.headers.setdefault("Cache-Control", "no-store, private, max-age=0")
     response.headers.setdefault("Pragma", "no-cache")
     response.headers.setdefault("Expires", "0")

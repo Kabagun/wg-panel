@@ -1,76 +1,89 @@
 {% extends 'base.html' %}
 {% from 'components.html' import heading, flashes with context %}
 {% from 'happ_modes.html' import modes_guide with context %}
-{% macro features(client) %}
-<ul class="vpn-choice-features">
-  {% if client == 'wireguard' %}
-  <li>{{ icon('shield', 18) }}<span>{{ tr('vpn_classic_full') }}</span></li>
-  <li>{{ icon('config', 18) }}<span>{{ tr('vpn_classic_manual') }}</span></li>
-  <li>{{ icon('devices', 18) }}<span>{{ tr('vpn_classic_import') }}</span></li>
-  {% else %}
-  <li>{{ icon('globe', 18) }}<span>{{ tr('vpn_happ_modes') }}</span></li>
-  <li>{{ icon('shield', 18) }}<span>{{ tr('vpn_happ_dns') }}</span></li>
-  <li>{{ icon('qr', 18) }}<span>{{ tr('vpn_happ_subscription') }}</span></li>
+{% block page_assets %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='connection-choice.css') }}">
+  {% if happ_available|default(false) and not selected_client %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='happ-mode-guide.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='route-preview.css') }}">
+  <script defer src="{{ url_for('static', filename='route-preview.js') }}"></script>
   {% endif %}
-</ul>
+{% endblock %}
+{% macro choice_input(client, details) %}
+<input class="vpn-picker-radio sr-only" id="vpn-picker-{{ client }}" name="client_app" type="radio"
+       value="{{ client }}" aria-labelledby="vpn-client-{{ client }} vpn-outcome-{{ client }}"
+       aria-controls="{{ details }}" required>
 {% endmacro %}
-{% macro downloads(client) %}
-<section class="panel vpn-download-panel" aria-labelledby="vpn-download-{{ client }}">
-  <h3 id="vpn-download-{{ client }}">{{ tr('vpn_classic_title' if client == 'wireguard' else 'vpn_happ_title') }}</h3>
-  <p>{{ tr('vpn_classic_platforms' if client == 'wireguard' else 'vpn_happ_platforms') }}</p>
-  <ul class="vpn-download-links">
-  {% if client == 'wireguard' %}
-    <li><a href="https://www.wireguard.com/install/" target="_blank" rel="noopener noreferrer">{{ tr('vpn_wireguard_current') }} ↗</a></li>
-    <li><a href="https://download.wireguard.com/windows-client/wireguard-amd64-0.5.3.msi" target="_blank" rel="noopener noreferrer">{{ tr('vpn_wireguard_win7_64') }} ↗</a></li>
-    <li><a href="https://download.wireguard.com/windows-client/wireguard-x86-0.5.3.msi" target="_blank" rel="noopener noreferrer">{{ tr('vpn_wireguard_win7_32') }} ↗</a></li>
-  {% else %}
-    <li><a href="https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe" target="_blank" rel="noopener noreferrer">{{ tr('vpn_happ_windows') }} ↗</a></li>
-    <li><a href="https://apps.apple.com/us/app/happ-proxy-utility/id6504287215" target="_blank" rel="noopener noreferrer">macOS / iPhone / iPad · App Store ↗</a></li>
-    <li><a href="https://github.com/Happ-proxy/happ-desktop/releases/latest/download/Happ.macOS.universal.dmg" target="_blank" rel="noopener noreferrer">macOS · DMG ↗</a></li>
-    <li><a href="https://play.google.com/store/apps/details?id=com.happproxy" target="_blank" rel="noopener noreferrer">Android · Google Play ↗</a></li>
-    <li><a href="https://happ.info/" target="_blank" rel="noopener noreferrer">{{ tr('vpn_happ_linux') }} ↗</a></li>
-  {% endif %}
-  </ul>
-  <p class="field-help">{{ tr('vpn_classic_legacy' if client == 'wireguard' else 'vpn_happ_legacy') }}</p>
-  {% if client == 'wireguard' %}<details class="vpn-platform-note"><summary>{{ tr('vpn_windows_kill_title') }}</summary><p>{{ tr('kill_switch_notice_windows') }}</p><p>{{ tr('vpn_windows_kill_scope') }}</p></details>{% endif %}
-</section>
+{% macro choice(client) %}
+<label class="vpn-picker-card" for="vpn-picker-{{ client }}">
+  <span class="vpn-client-mark">{{ icon('shield' if client == 'wireguard' else 'globe', 21) }}</span>
+  <strong class="vpn-client-name" id="vpn-client-{{ client }}">{{ 'WireGuard' if client == 'wireguard' else 'Happ' }}</strong>
+  <span class="vpn-picker-outcome" id="vpn-outcome-{{ client }}">{{ tr('picker_' ~ client ~ '_outcome') }}</span>
+  <span class="vpn-picker-indicator" aria-hidden="true"></span>
+</label>
 {% endmacro %}
 {% block content %}
-<div class="vpn-create-workspace">
-  <a class="back-link" href="{{ url_for('add_device') if selected_client else url_for('dashboard') }}">{{ icon('back', 17) }}{{ tr('vpn_back_choices' if selected_client else 'ui_back_devices') }}</a>
-  <p class="vpn-create-step">{{ tr('vpn_step_two' if selected_client else 'vpn_step_one') }}</p>
-  {{ heading(tr('vpn_name_title' if selected_client else 'vpn_choose_title'), tr('vpn_name_intro' if selected_client else 'vpn_choose_intro' if happ_available|default(false) else 'vpn_classic_only_intro')) }}
-  {{ flashes() }}
+{% set can_choose_happ = happ_available|default(false) %}
+<div class="vpn-create-workspace {{ 'vpn-name-workspace' if selected_client else 'vpn-picker-workspace' }}">
   {% if not selected_client %}
-  <div class="vpn-choice-grid{{ ' is-single' if not happ_available|default(false) else '' }}">
-    {% for client in ['wireguard', 'happ'] %}
-    {% if client == 'wireguard' or happ_available|default(false) %}
-    <a class="vpn-choice-card vpn-choice-{{ client }}" href="{{ url_for('add_device', client_app=client) }}" aria-labelledby="vpn-choice-title-{{ client }}" aria-describedby="vpn-choice-desc-{{ client }}">
-      <div class="vpn-choice-top"><span class="vpn-choice-emblem">{{ icon('shield' if client == 'wireguard' else 'globe', 36) }}</span><span class="vpn-choice-number">{{ '01 / CLASSIC' if client == 'wireguard' else '02 / MODERN' }}</span></div>
-      <h2 id="vpn-choice-title-{{ client }}">{{ tr('vpn_classic_title' if client == 'wireguard' else 'vpn_happ_title') }}</h2>
-      <p class="vpn-choice-desc" id="vpn-choice-desc-{{ client }}">{{ tr('vpn_classic_desc' if client == 'wireguard' else 'vpn_happ_desc') }}</p>
-      {{ features(client) }}
-      <div class="vpn-choice-action"><span>{{ tr('vpn_choose_action') }}</span>{{ icon('arrow', 22) }}</div>
-    </a>
-    {% endif %}
-    {% endfor %}
-  </div>
-  <p class="vpn-choice-footnote">{{ tr('vpn_transport_note' if happ_available|default(false) else 'vpn_classic_only_note') }}</p>
-  <div class="vpn-download-grid{{ ' is-single' if not happ_available|default(false) else '' }}">{{ downloads('wireguard') }}{% if happ_available|default(false) %}{{ downloads('happ') }}{% endif %}</div>
+  <a class="back-link vpn-picker-back" href="{{ url_for('dashboard') }}">{{ icon('back', 17) }}{{ tr('ui_back_devices') }}</a>
+  {{ heading(tr('vpn_picker_title'), tr('picker_intro' if can_choose_happ else 'picker_wireguard_only_intro')) }}
+  {{ flashes() }}
+  <form method="get" action="{{ url_for('add_device') }}" class="vpn-picker" autocomplete="off">
+    <fieldset class="vpn-picker-options">
+      <legend class="sr-only">{{ tr('happ_client_choice') }}</legend>
+      {% if can_choose_happ %}{{ choice_input('happ', 'routing-preview') }}{% endif %}
+      {{ choice_input('wireguard', 'routing-preview' if can_choose_happ else 'wireguard-create-help') }}
+      <div class="vpn-picker-cards{{ ' vpn-picker-pair' if can_choose_happ else '' }}">
+        {% if can_choose_happ %}{{ choice('happ') }}{% endif %}
+        {{ choice('wireguard') }}
+      </div>
+      {% if can_choose_happ %}{% include "route_preview.html" %}{% endif %}
+      <div class="vpn-picker-actions">
+        <button class="button primary vpn-picker-placeholder" type="button" disabled>
+          {{ tr('vpn_picker_continue') }}{{ icon('arrow', 18) }}
+        </button>
+        <button class="button primary vpn-picker-submit" type="submit">
+          <span class="vpn-continue-copy">
+            <span data-continue="wireguard">{{ tr('picker_wireguard_continue') }}</span>
+            {% if can_choose_happ %}<span data-continue="happ">{{ tr('picker_happ_continue') }}</span>{% endif %}
+          </span>
+          {{ icon('arrow', 18) }}
+        </button>
+      </div>
+      {% if can_choose_happ %}
+      <noscript>
+      {{ modes_guide('happ-create-modes', title='picker_happ_help_title', transport_hint='picker_happ_detail') }}
+      </noscript>
+      {% endif %}
+      {% if not can_choose_happ %}
+      <section class="panel vpn-wireguard-help" id="wireguard-create-help" aria-labelledby="wireguard-create-title">
+        <h2 id="wireguard-create-title">{{ tr('picker_wireguard_help_title') }}</h2>
+        <p>{{ tr('picker_wireguard_detail') }} {{ tr('picker_wireguard_setup') }}</p>
+      </section>
+      {% endif %}
+    </fieldset>
+    {% if family_protection_enabled|default(false) and account_locked %}<p class="field-help vpn-picker-policy">{{ tr('device_dns_family') }}</p>{% endif %}
+  </form>
   {% else %}
-  {% if selected_client == 'happ' %}{{ modes_guide('happ-create-modes', account_locked, true) }}{% endif %}
-  <div class="vpn-name-layout">
-    <section class="panel form-panel vpn-name-panel" aria-labelledby="vpn-selected-title">
-      <div class="vpn-selected-method"><span class="form-icon">{{ icon('shield' if selected_client == 'wireguard' else 'globe', 29) }}</span><div><p class="eyebrow">{{ tr('vpn_selected_method') }}</p><h2 id="vpn-selected-title">{{ tr('vpn_classic_title' if selected_client == 'wireguard' else 'vpn_happ_title') }}</h2></div></div>
-      <p class="happ-panel-intro">{{ tr('vpn_classic_desc' if selected_client == 'wireguard' else 'vpn_happ_desc') }}</p>
-      <form method="post" action="{{ url_for('add_device') }}" class="form-stack">
-        {{ csrf() }}<input type="hidden" name="client_app" value="{{ selected_client }}">
-        <label for="device">{{ tr('ui_device_name') }}</label><input id="device" name="device" pattern="[a-z0-9][a-z0-9_-]*[a-z0-9]|[a-z0-9]" maxlength="64" placeholder="my-phone" value="{{ request.form.get('device', '') }}" aria-describedby="name-help" required{% if selected_client == 'wireguard' %} autofocus{% endif %}><p class="field-help" id="name-help">{{ tr('ui_name_hint') }}</p>
-        <div class="form-actions"><button class="button primary" type="submit">{{ icon('plus', 18) }}{{ tr('ui_create') }}</button><a class="button secondary" href="{{ url_for('add_device') }}">{{ tr('vpn_change_method') }}</a></div>
-      </form>
-    </section>
-    <aside class="vpn-selected-help">{{ features(selected_client) }}{{ downloads(selected_client) }}{% if selected_client == 'happ' %}<p class="vpn-choice-footnote">{{ tr('vpn_transport_note') }}</p>{% endif %}</aside>
-  </div>
+  <a class="back-link" href="{{ url_for('add_device') }}">{{ icon('back', 17) }}{{ tr('vpn_back_choices') }}</a>
+  {{ heading(tr('vpn_name_title'), tr('picker_name_intro')) }}
+  {{ flashes() }}
+  <section class="panel vpn-name-panel" aria-labelledby="vpn-selected-title">
+    <div class="vpn-selected-method">
+      <span class="vpn-client-mark">{{ icon('shield' if selected_client == 'wireguard' else 'globe', 23) }}</span>
+      <h2 id="vpn-selected-title">{{ 'WireGuard' if selected_client == 'wireguard' else 'Happ' }}</h2>
+    </div>
+    <form method="post" action="{{ url_for('add_device') }}" class="form-stack">
+      {{ csrf() }}<input type="hidden" name="client_app" value="{{ selected_client }}">
+      <label for="device">{{ tr('ui_device_name') }}</label>
+      <input id="device" name="device" pattern="[a-z0-9]([a-z0-9_\-]*[a-z0-9])?" maxlength="64"
+             placeholder="my-phone" value="{{ request.form.get('device', '') }}" aria-describedby="name-help" title="{{ tr('picker_name_rule') }}"
+             autocapitalize="none" spellcheck="false" required{% if selected_client == 'wireguard' %} autofocus{% endif %}>
+      <p class="field-help" id="name-help">{{ tr('picker_name_hint') }}</p>
+      <button class="button primary" type="submit">{{ icon('plus', 18) }}{{ tr('picker_create_' ~ selected_client) }}</button>
+    </form>
+  </section>
   {% endif %}
 </div>
 {% endblock %}

@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import core, family_dns, happ_shared_rules
+from . import core, family_dns, happ_shared_rules, smart_vpn_catalog
 
 MAX_PENDING_PER_ACCOUNT = 10
 MAX_RECORDS = 2000
@@ -23,6 +23,8 @@ MAX_STORE_BYTES = 8 * 1024 * 1024
 LEASE_SECONDS = 300
 _FILENAME = "family_dns_requests.json"
 _SMART_FILENAME = "smart_vpn_requests.json"
+_SMART_CATEGORIES = "smart_vpn_categories.json"
+_MAX_SITE_CATEGORIES = 2000
 _LOCK = threading.RLock()
 _ID = re.compile(r"[a-f0-9]{32}\Z", re.ASCII)
 _ACCOUNT = re.compile(r"[a-f0-9]{64}\Z", re.ASCII)
@@ -33,8 +35,8 @@ _ACTIVE = {"pending", "applying"}
 _TERMINAL = {"approved", "rejected"}
 _FIELDS = {"id", "username", "account_id", "domain", "reason", "status", "created_at",
            "reviewed_at", "reviewer", "claim", "lease_until"}
-_CODES = {"invalid_domain", "invalid_reason", "invalid_request", "capacity", "unavailable",
-          "not_found", "ineligible", "conflict", "busy"}
+_CODES = {"invalid_domain", "invalid_reason", "invalid_category", "invalid_request",
+          "capacity", "unavailable", "not_found", "ineligible", "conflict", "busy"}
 
 
 class RequestError(RuntimeError):
@@ -113,6 +115,10 @@ def _unique_object(pairs):
     return result
 
 
+def _valid_category(value):
+    return isinstance(value, str) and value in smart_vpn_catalog.CATEGORIES
+
+
 def _validate(store, *, kind="dns"):
     if (not isinstance(store, dict) or set(store) != {"version", "requests"}
             or type(store["version"]) is not int or store["version"] != 1
@@ -151,16 +157,20 @@ def _validate(store, *, kind="dns"):
     return store
 
 
-def _read(path, *, kind="dns"):
+def _read_json(path, default):
     try:
         with path.open("rb") as handle:
             raw = handle.read(MAX_STORE_BYTES + 1)
     except FileNotFoundError:
-        return {"version": 1, "requests": []}
+        return default
     if len(raw) > MAX_STORE_BYTES:
         raise RequestError()
+    return json.loads(raw, object_pairs_hook=_unique_object)
+
+
+def _read(path, *, kind="dns"):
     try:
-        return _validate(json.loads(raw, object_pairs_hook=_unique_object), kind=kind)
+        return _validate(_read_json(path, {"version": 1, "requests": []}), kind=kind)
     except (ValueError, TypeError, KeyError, UnicodeError, RecursionError,
             family_dns.FamilyDnsError):
         raise RequestError() from None
@@ -174,6 +184,71 @@ def _write(path, store, *, kind="dns"):
         core.write_json_private(str(path), store)
     except (ValueError, TypeError, UnicodeError, family_dns.FamilyDnsError):
         raise RequestError() from None
+
+
+def _read_categories(path):
+    """Smart request metadata shares the request lock, with its own legacy-safe format."""
+    try:
+        data = _read_json(path.with_name(_SMART_CATEGORIES),
+                          {"version": 1, "requests": {}, "sites": {}})
+        if (not isinstance(data, dict) or set(data) != {"version", "requests", "sites"}
+                or type(data["version"]) is not int or data["version"] != 1):
+            raise ValueError
+        requests, sites = data["requests"], data["sites"]
+        if (not isinstance(requests, dict) or len(requests) > MAX_RECORDS + 1
+                or any(not _matches(_ID, key) or not _valid_category(value)
+                       for key, value in requests.items())
+                or not isinstance(sites, dict) or len(sites) > _MAX_SITE_CATEGORIES):
+            raise ValueError
+        for domain, entry in sites.items():
+            if (_normalize_domain(domain, "smart") != domain or not isinstance(entry, list)
+                    or len(entry) != 3 or not _matches(_ID, entry[1])
+                    or not _valid_category(entry[2])):
+                raise ValueError
+            _date(entry[0])
+        return data
+    except (ValueError, TypeError, KeyError, UnicodeError, RecursionError):
+        raise RequestError() from None
+
+
+def _write_categories(path, metadata):
+    try:
+        sites = metadata["sites"]
+        if len(sites) > _MAX_SITE_CATEGORIES:
+            from .happ_pilot import shared_rules_url
+            snapshot = happ_shared_rules.load_snapshot(core.DATA_DIR, shared_rules_url())
+            active = {rule.removeprefix("domain:") for rule in snapshot["rules"]}
+            metadata["sites"] = {domain: entry for domain, entry in sites.items() if domain in active}
+        core.write_json_private(str(path.with_name(_SMART_CATEGORIES)), metadata)
+    except (OSError, ValueError):
+        raise RequestError() from None
+
+
+def _try_archive_categories(path, metadata):
+    try:
+        _write_categories(path, metadata)
+    except RequestError:
+        # The approved request is already durable. A later read can reconstruct its category.
+        pass
+
+
+def _remember_category(sites, request_categories, record):
+    category = request_categories.get(record["id"])
+    if record["status"] != "approved" or category is None:
+        return False
+    domain = record["domain"]
+    entry = [record["reviewed_at"], record["id"], category]
+    previous = sites.get(domain)
+    if previous and (_date(previous[0]), previous[1]) >= (_date(entry[0]), entry[1]):
+        return False
+    sites[domain] = entry
+    return True
+
+
+def _with_category(record, request_categories):
+    if category := request_categories.get(record["id"]):
+        return dict(record, category=category)
+    return dict(record)
 
 
 @contextmanager
@@ -220,7 +295,22 @@ def _eligible(username, account_id):
         raise RequestError() from None
 
 
-def submit(username, account_id, domain, reason="", *, kind="dns"):
+def _store_submission_category(path, metadata, requests, record, category, evicted):
+    request_categories = metadata["requests"]
+    # Keep the evicted request linked until the old-format request write commits.
+    ids = {item["id"] for item in requests if item["id"] != record["id"]}
+    if evicted:
+        ids.add(evicted["id"])
+    retained = {key: value for key, value in request_categories.items() if key in ids}
+    archive_changed = evicted and _remember_category(metadata["sites"], retained, evicted)
+    if category is not None:
+        retained[record["id"]] = category
+    if archive_changed or retained != request_categories:
+        metadata["requests"] = retained
+        _write_categories(path, metadata)
+
+
+def submit(username, account_id, domain, reason="", *, kind="dns", category=None):
     """Queue an eligible account's proposal without reading or changing either list."""
     _require_active_kind(kind)
     if not _matches(_USERNAME, username) or not _matches(_ACCOUNT, account_id):
@@ -234,21 +324,26 @@ def submit(username, account_id, domain, reason="", *, kind="dns"):
     reason = _reason(reason)
     if reason is None:
         raise RequestError("invalid_reason")
+    if category is not None and (kind != "smart" or not _valid_category(category)):
+        raise RequestError("invalid_category")
     with _locked(kind=kind) as path:
         store = _read(path, kind=kind)
         _eligible(username, account_id)
+        metadata = _read_categories(path) if kind == "smart" else None
         pending = [record for record in store["requests"]
                    if record["account_id"] == account_id and record["status"] in _ACTIVE]
         for record in pending:
             if record["domain"] == normalized:
-                return copy.deepcopy(record), False
+                return _with_category(record, metadata["requests"] if metadata else {}), False
         if len(pending) >= MAX_PENDING_PER_ACCOUNT:
             raise RequestError("capacity")
-        while len(store["requests"]) >= MAX_RECORDS:
+        evicted = None
+        if len(store["requests"]) >= MAX_RECORDS:
             finished = [record for record in store["requests"] if record["status"] in _TERMINAL]
             if not finished:
                 raise RequestError("capacity")
-            store["requests"].remove(min(finished, key=lambda record: record["created_at"]))
+            evicted = min(finished, key=lambda record: record["created_at"])
+            store["requests"].remove(evicted)
         request_id = secrets.token_hex(16)
         if any(record["id"] == request_id for record in store["requests"]):
             raise RequestError()
@@ -257,8 +352,10 @@ def submit(username, account_id, domain, reason="", *, kind="dns"):
                   "created_at": _stamp(_now()), "reviewed_at": None, "reviewer": None,
                   "claim": None, "lease_until": None}
         store["requests"].append(record)
+        if metadata is not None:
+            _store_submission_category(path, metadata, store["requests"], record, category, evicted)
         _write(path, store, kind=kind)
-        return copy.deepcopy(record), True
+        return _with_category(record, metadata["requests"] if metadata else {}), True
 
 
 def list_requests(account_id=None, *, kind="dns"):
@@ -267,10 +364,44 @@ def list_requests(account_id=None, *, kind="dns"):
     if account_id is not None and not _matches(_ACCOUNT, account_id):
         raise RequestError("ineligible")
     with _locked(kind=kind) as path:
-        records = _read(path, kind=kind)["requests"]
-        return copy.deepcopy(sorted(
-            (record for record in records if account_id is None or record["account_id"] == account_id),
-            key=lambda record: (record["created_at"], record["id"]), reverse=True))
+        store = _read(path, kind=kind)
+        categories = _read_categories(path)["requests"] if kind == "smart" else {}
+    return _account_requests(store, account_id, categories)
+
+
+def _account_requests(store, account_id, categories):
+    return sorted(
+        (_with_category(record, categories) for record in store["requests"]
+         if account_id is None or record["account_id"] == account_id),
+        key=lambda record: (record["created_at"], record["id"]), reverse=True)
+
+
+def smart_member_catalog(account_id):
+    """Return this member's proposals and approved domain categories without account data."""
+    if not _matches(_ACCOUNT, account_id):
+        raise RequestError("ineligible")
+    return _smart_catalog(account_id)
+
+
+def smart_admin_catalog():
+    """Return the review queue and approved site categories for the administrator route."""
+    return _smart_catalog(None)
+
+
+def _smart_catalog(account_id):
+    with _locked(kind="smart") as path:
+        store = _read(path, kind="smart")
+        metadata = _read_categories(path)
+        requests, sites = metadata["requests"], metadata["sites"]
+        changed = False
+        for record in store["requests"]:
+            # Legacy bot approvals leave the sidecar untouched. Recover their approved categories.
+            changed |= _remember_category(sites, requests, record)
+        if changed:
+            _try_archive_categories(path, metadata)
+    return _account_requests(store, account_id, requests), {
+        domain: entry[2] for domain, entry in metadata["sites"].items()
+    }
 
 
 def _find(store, request_id):
@@ -298,6 +429,18 @@ def _refresh(request_id, claim, *, kind="dns"):
         _write(path, store, kind=kind)
 
 
+def _review_result(path, record, kind):
+    if kind != "smart":
+        return copy.deepcopy(record)
+    try:
+        metadata = _read_categories(path)
+    except (RequestError, OSError):
+        return copy.deepcopy(record)
+    if _remember_category(metadata["sites"], metadata["requests"], record):
+        _try_archive_categories(path, metadata)
+    return _with_category(record, metadata["requests"])
+
+
 def _finish(request_id, claim, reviewer, *, kind="dns"):
     with _locked(kind=kind) as path:
         store = _read(path, kind=kind)
@@ -306,7 +449,7 @@ def _finish(request_id, claim, reviewer, *, kind="dns"):
         record.update(status="approved", reviewed_at=_stamp(_now()), reviewer=reviewer,
                       claim=None, lease_until=None)
         _write(path, store, kind=kind)
-        return copy.deepcopy(record)
+        return _review_result(path, record, kind)
 
 
 def _release(request_id, claim, *, kind="dns"):
@@ -340,7 +483,7 @@ def review(request_id, decision, reviewer, *, kind="dns"):
         if record["status"] in _TERMINAL:
             if record["status"] != target:
                 raise RequestError("conflict")
-            return copy.deepcopy(record)
+            return _review_result(path, record, kind)
         now = _now()
         if record["status"] == "applying" and _date(record["lease_until"]) > now:
             raise RequestError("busy")
@@ -348,7 +491,7 @@ def review(request_id, decision, reviewer, *, kind="dns"):
             record.update(status="rejected", reviewed_at=_stamp(now), reviewer=reviewer,
                           claim=None, lease_until=None)
             _write(path, store, kind=kind)
-            return copy.deepcopy(record)
+            return _review_result(path, record, kind)
         claim = secrets.token_hex(16)
         record.update(status="applying", claim=claim,
                       lease_until=_stamp(now + timedelta(seconds=LEASE_SECONDS)))

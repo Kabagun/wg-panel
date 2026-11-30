@@ -1,6 +1,4 @@
-"""Routing diagrams explain one subscription without adding a creation-time mode choice."""
-
-from html import unescape
+"""The app chooser explains Happ routing before a connection is created."""
 
 import pytest
 from flask import session
@@ -33,66 +31,76 @@ def browser():
     return client
 
 
-def assert_three_readonly_routes(document, lang):
+def assert_three_readonly_routes(
+    document, lang, *, title="device_modes_intro", transport_hint="device_profile_transport_hint",
+):
     guide, = document.with_class("happ-modes-guide")
-    cards = document.with_class("happ-mode-card")
-    assert len(cards) == 3
-    expected_titles = ("happ_mode_all", "happ_mode_by_ru_direct", "happ_mode_custom")
-    expected_destinations = (("VPN",), (t("happ_flow_direct", lang), "VPN"),
-                             ("VPN", t("happ_flow_direct", lang)))
-    for card, title, destinations in zip(cards, expected_titles, expected_destinations, strict=True):
-        children = document.within(card)
-        heading, = [node for node in children if node["tag"] == "h3"]
-        assert heading["text"] == t(title, lang)
-        assert heading["attrs"]["id"] == card["attrs"]["aria-labelledby"]
-        assert tuple(node["text"] for node in children if node["tag"] == "strong") == destinations
-        assert not [node for node in children if node["tag"] in {"input", "select", "button", "a"}]
-        assert card["tag"] == "article" and "tabindex" not in card["attrs"]
-    assert t("happ_flow_internet", lang) in cards[0]["text"]
-    assert t("happ_flow_regional", lang) in cards[1]["text"]
-    assert "GeoIP" in cards[1]["text"] and ".by/.ru" in cards[1]["text"]
-    assert t("happ_modes_regional_note", lang) in cards[1]["text"]
-    assert t("happ_flow_admin_list", lang) in cards[2]["text"]
+    children = document.within(guide)
+    heading, = [node for node in children if node["tag"] == "h2"]
+    assert heading["text"] == t(title, lang)
+    assert heading["attrs"]["id"] == guide["attrs"]["aria-labelledby"]
+    route_list, = document.with_class("happ-route-list")
+    assert route_list["tag"] == "dl" and route_list in children
+    assert all(parent["tag"] != "details" and "hidden" not in parent["attrs"] for parent in guide["ancestors"])
+    hint, = document.with_class("happ-transport-hint")
+    note, = document.with_class("happ-hotspot-note")
+    assert hint in children and note in document.within(hint)
+    assert t(transport_hint, lang) in hint["text"]
+    assert note["text"].strip() == t("device_hotspot_hint", lang)
+    assert document.nodes.index(hint) < document.nodes.index(route_list)
+    rows = [node for node in document.within(route_list) if node["ancestors"][-1] is route_list]
+    routes = [("all", "all"), ("custom", "smart"), ("by_ru_direct", "regional")]
+    for row, (mode, route) in zip(rows, routes, strict=True):
+        name, explanation = [node for node in document.within(row) if node["tag"] in {"dt", "dd"}]
+        assert name["text"] == t("happ_mode_" + mode, lang)
+        assert explanation["text"].strip() == t("device_route_" + route, lang)
+    assert not any(node["tag"] in {"input", "select", "button", "a"} for node in children)
     return guide
 
 
 @pytest.mark.parametrize("lang", ["en", "ru"])
 @pytest.mark.parametrize("family", [False, True])
 @pytest.mark.family_archive
-def test_selected_happ_explains_all_profiles_before_name_form_without_mode_submission(runtime, lang, family):
+def test_routing_choices_are_explained_before_naming_without_mode_submission(runtime, lang, family):
     if family:
         account_policy.save_account_policies({"pilot-member": {"safe_internet_locked": True}})
-    response = browser().get("/add?client_app=happ", headers={"Accept-Language": lang})
+    client = browser()
+    choice = DashboardHTML(client.get("/add", headers={"Accept-Language": lang}).get_data(as_text=True))
+    guide = assert_three_readonly_routes(
+        choice, lang, title="picker_happ_help_title", transport_hint="picker_happ_detail",
+    )
+    chooser, = choice.with_class("vpn-picker")
+    assert guide in choice.within(chooser)
+    assert (t("device_dns_family", lang) in chooser["text"]) is family
+    response = client.get("/add?client_app=happ", headers={"Accept-Language": lang})
     assert response.status_code == 200
     page = DashboardHTML(response.get_data(as_text=True))
-    guide = assert_three_readonly_routes(page, lang)
+    assert not page.with_class("happ-modes-guide")
     form, = [node for node in page.nodes if node["tag"] == "form"
              and node["attrs"].get("action") == "/add"]
-    assert page.nodes.index(guide) < page.nodes.index(form)
     fields = {node["attrs"].get("name"): node["attrs"] for node in page.within(form)
               if node["tag"] == "input"}
     assert fields["client_app"]["value"] == "happ"
     assert fields["csrf_token"]["value"] == "synthetic-csrf"
     assert "device" in fields and "mode" not in fields and "transport" not in fields
-    # Autofocus would scroll past the explanation to the name field on load.
+    # Let the user choose when to open the mobile keyboard.
     assert "autofocus" not in fields["device"]
-    assert t("happ_modes_creation_intro", lang) in guide["text"]
-    assert t("happ_modes_family_dns" if family else "happ_modes_account_dns", lang) in guide["text"]
-    assert t("happ_modes_server_selection", lang) in guide["text"]
-    assert "×" not in guide["text"] and "= 9" not in guide["text"]
 
 
-def test_initial_happ_card_is_summary_only_and_classic_form_has_no_happ_diagram(runtime):
+def test_initial_happ_choice_has_one_guide_and_classic_form_has_no_happ_modes(runtime):
     choice = DashboardHTML(browser().get("/add").get_data(as_text=True))
-    assert len(choice.with_class("vpn-choice-happ")) == 1
-    assert not choice.with_class("happ-modes-guide")
+    happ, = [node for node in choice.nodes if node["attrs"].get("id") == "vpn-picker-happ"]
+    assert happ["attrs"]["type"] == "radio" and "checked" not in happ["attrs"]
+    assert_three_readonly_routes(
+        choice, "en", title="picker_happ_help_title", transport_hint="picker_happ_detail",
+    )
     classic = DashboardHTML(browser().get("/add?client_app=wireguard").get_data(as_text=True))
     assert not classic.with_class("happ-modes-guide")
     assert any(node["attrs"].get("name") == "device" and "autofocus" in node["attrs"]
                for node in classic.nodes if node["tag"] == "input")
 
 
-def test_diagram_does_not_change_private_pilot_eligibility(runtime, monkeypatch):
+def test_modes_help_does_not_change_private_pilot_eligibility(runtime, monkeypatch):
     monkeypatch.setattr(happ_pilot, "available_for_user", lambda _user: False)
     client = browser()
     body = client.get("/add").get_data(as_text=True)
@@ -103,8 +111,8 @@ def test_diagram_does_not_change_private_pilot_eligibility(runtime, monkeypatch)
 @pytest.mark.parametrize("lang", ["en", "ru"])
 @pytest.mark.parametrize("family", [False, True])
 @pytest.mark.family_archive
-def test_device_reuses_same_three_profiles_with_dns_independent_of_enabled_routing(runtime, lang, family):
-    with app.test_request_context("/device/synthetic-pilot/happ"):
+def test_saved_modes_url_shows_settings_without_file_catalog(runtime, lang, family):
+    with app.test_request_context("/device/synthetic-pilot/happ?section=modes"):
         session.update(user="pilot-member", session_version=1, _csrf_token="synthetic-csrf",
                        account_id=core.load_users()["pilot-member"]["account_id"])
         body = render_page(
@@ -120,22 +128,16 @@ def test_device_reuses_same_three_profiles_with_dns_independent_of_enabled_routi
             import_url="happ://add/https://vpn.example.org/sub/synthetic/bundle", shared_rules=False,
         )
     page = DashboardHTML(body)
-    guide = assert_three_readonly_routes(page, lang)
-    assert t("happ_modes_device_intro", lang) in guide["text"]
-    assert t("happ_import_hint", lang) in unescape(body)
-    assert t("happ_bundle_server_note", lang) in unescape(body)
-    assert t("happ_modes_server_selection", lang) in guide["text"]
-    assert t("happ_modes_family_dns" if family else "happ_modes_account_dns", lang) in guide["text"]
-    assert not any(node["attrs"].get("name") == "transport" for node in page.nodes)
-    assert not page.with_class("happ-transport-list")
-    select, = [node for node in page.nodes if node["tag"] == "select"
-               and node["attrs"].get("name") == "mode"]
-    options = [node for node in page.within(select) if node["tag"] == "option"]
-    assert {node["attrs"]["value"] for node in options} == {"all", "custom", "by-ru-direct"}
-    assert not any("disabled" in node["attrs"] for node in options)
-    assert 'href="/device/synthetic-pilot/happ/bundle/download"' in body
+    assert not page.with_class("happ-modes-guide")
+    active, = [node for node in page.nodes
+               if "data-device-tab" in node["attrs"] and node["attrs"].get("aria-current") == "page"]
+    assert active["text"] == t("device_tab_settings", lang)
+    assert not page.with_class("happ-file-list")
+    assert not any(node["attrs"].get("id") == "profile-file" for node in page.nodes)
+    assert not any(node["tag"] == "select" for node in page.nodes)
+    assert not page.with_class("device-setup-panel")
     assert page.with_class("back-link")[0]["attrs"]["href"] == "/dashboard"
     ids = [node["attrs"]["id"] for node in page.nodes if "id" in node["attrs"]]
     assert len(ids) == len(set(ids))
-    assert "synthetic-private-config" not in guide["text"]
-    assert "happ_modes_" not in unescape(body)
+    assert "synthetic-private-config" not in body
+    assert "https://vpn.example.org/sub/synthetic/bundle" not in body

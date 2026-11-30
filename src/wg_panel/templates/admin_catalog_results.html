@@ -1,0 +1,31 @@
+<div id="catalog-results" data-summary="{{ tr('smart_catalog_search_count').format(count=match_count) }}">
+  {% if catalog %}
+  <div class="table-scroll"><table class="responsive-table" aria-labelledby="happ-admin-domains-title">
+    <thead><tr>
+      <th scope="col">{{ tr('happ_admin_domain') }}</th>
+      <th scope="col">{{ tr('smart_catalog_category') }}</th>
+      <th scope="col">{{ tr('dash_col_act') }}</th>
+    </tr></thead>
+    <tbody>
+      {% for category, domains in catalog.items() %}
+      {% for domain in domains %}
+      <tr>
+        <td data-label="{{ tr('happ_admin_domain') }}"><strong>{{ domain }}</strong></td>
+        <td data-label="{{ tr('smart_catalog_category') }}">{{ tr('smart_category_' ~ category) }}</td>
+        <td data-label="{{ tr('dash_col_act') }}"><div class="table-actions">
+          <form method="post" action="{{ url_for('admin_happ_rules_remove') }}" data-confirm="{{ tr('happ_admin_remove_confirm').format(domain=domain) }}">
+            {{ csrf() }}
+            <input type="hidden" name="domain" value="{{ domain }}">
+            <input type="hidden" name="revision" value="{{ state.revision }}">
+            <button type="submit" class="button secondary small" aria-label="{{ tr('ui_remove') }}: {{ domain }}">{{ icon('trash', 17) }}{{ tr('ui_remove') }}</button>
+          </form>
+        </div></td>
+      </tr>
+      {% endfor %}
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p class="muted" role="status">{{ tr('smart_catalog_search_empty') }}</p>
+  {% endif %}
+</div>

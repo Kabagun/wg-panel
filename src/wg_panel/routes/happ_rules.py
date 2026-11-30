@@ -3,12 +3,12 @@
 import re
 from datetime import UTC, datetime
 
-from flask import abort, flash, redirect, request, session, url_for
+from flask import abort, flash, jsonify, redirect, request, session, url_for
 
-from .. import core, family_dns_requests, happ_pilot, happ_shared_rules
+from .. import core, family_dns_requests, happ_pilot, happ_shared_rules, smart_vpn_catalog
 from ..auth import admin_required, approved_required
 from ..i18n import t
-from ..security import client_ip, public_rate_limiter, rate_limited_response
+from ..security import client_ip, public_rate_limiter
 from ..ui import render_page
 from .family_dns import _proposal_error
 
@@ -41,29 +41,54 @@ def _publication(revision):
             "commit": None, "published_revision": None}
 
 
+def _catalog_context(rules, categories, *, member=False):
+    limit = smart_vpn_catalog.SEARCH_LIMIT
+    query = request.args.get('q', '')[:limit].strip()
+    catalog = None
+    if rules is not None:
+        groups = smart_vpn_catalog.group_domains(rules, categories)
+        catalog = smart_vpn_catalog.search_domains(groups, query)
+    result = {
+        'catalog': catalog,
+        'match_count': sum(len(domains) for domains in (catalog or {}).values()),
+        'domain_count': len(rules or ()),
+        'search_query': query,
+        'search_limit': limit,
+    }
+    if member:
+        result['services'] = smart_vpn_catalog.group_services(catalog or {})
+    return result
+
+
 @core.app.route("/admin/happ-rules")
 @approved_required
 @admin_required
 def admin_happ_rules():
     _require_managed()
     state = None
-    publication = None
     try:
         state = happ_shared_rules.load_snapshot(core.DATA_DIR, happ_pilot.shared_rules_url())
-        publication = _publication(state["revision"])
     except (OSError, ValueError):
         pass
-    proposals, requests_error = [], False
+    records, categories, requests_error = [], {}, False
     try:
-        users = core.load_users()
-        proposals = [item for item in family_dns_requests.list_requests(kind='smart')
-                     if users.get(item['username'], {}).get('account_id') == item['account_id']]
+        records, categories = family_dns_requests.smart_admin_catalog()
     except family_dns_requests.RequestError:
         requests_error = True
+    catalog = _catalog_context(state['rules'] if state else None, categories)
+    if request.args.get('view') == 'results':
+        if not state or requests_error:
+            abort(503)
+        return render_page('admin_catalog_results.html', 'happ_admin_title', auth_view=True,
+                           state=state, **catalog)
+    users = core.load_users()
+    proposals = [item for item in records
+                 if users.get(item['username'], {}).get('account_id') == item['account_id']]
     return render_page(
-        "happ_rules.html", "happ_admin_title", state=state, publication=publication,
-        domains=[rule.removeprefix("domain:") for rule in state["rules"]] if state else [],
+        "happ_rules.html", "happ_admin_title", state=state, publication=_publication(state['revision']) if state else None,
         time_label=_time_label, proposals=proposals, requests_error=requests_error,
+        default_category=smart_vpn_catalog.default_category,
+        **catalog,
     ), 200 if state else 503
 
 
@@ -125,30 +150,92 @@ def smart_vpn_requests_page():
     username = session['user']
     user = core.load_users()[username]
     if request.method == 'POST':
-        allowed, retry = public_rate_limiter.consume(
-            'smart_vpn_proposal', user['account_id'] + ':' + client_ip(), 5, 3600)
-        if not allowed:
-            return rate_limited_response(retry)
-        try:
-            domains, reasons = request.form.getlist('domain'), request.form.getlist('reason')
-            if len(domains) != 1 or len(reasons) > 1:
-                raise family_dns_requests.RequestError('invalid_domain')
-            record, created = family_dns_requests.submit(
-                username, user['account_id'], domains[0], reasons[0] if reasons else '', kind='smart')
-            if created:
-                from ..family_dns_notifications import notify_request
-                notify_request(record, kind='smart')
-            flash(t('family_request_submitted' if created else 'family_request_duplicate', core._lang()), 'ok')
-        except family_dns_requests.RequestError as failure:
-            flash(_proposal_error(failure), 'error')
-        return redirect(url_for('smart_vpn_requests_page'), code=303)
-    proposals, unavailable = [], False
+        return _submit_smart_proposal(username, user['account_id'])
+    return _render_smart_catalog(user['account_id'], can_propose=not user.get('paused'))
+
+
+def _proposal_values():
+    return {field: request.form.get(field, '') for field in ('domain', 'category', 'reason')}
+
+
+def _submit_smart_proposal(username, account_id):
+    wants_json = request.accept_mimetypes.best_match(['text/html', 'application/json']) == 'application/json'
+
+    def failure(field, message, status, headers=None):
+        errors = {field: message}
+        body = (jsonify(ok=False, errors=errors) if wants_json
+                else _render_smart_catalog(account_id, values=_proposal_values(), errors=errors))
+        return body, status, headers or {}
+
+    allowed, retry = public_rate_limiter.consume(
+        'smart_vpn_proposal', account_id + ':' + client_ip(), 5, 3600)
+    if not allowed:
+        return failure(
+            'form', t('smart_proposal_rate_limited', core._lang()), 429, {'Retry-After': str(retry)},
+        )
+
     try:
-        proposals = family_dns_requests.list_requests(user['account_id'], kind='smart')
+        domains, reasons = request.form.getlist('domain'), request.form.getlist('reason')
+        categories = request.form.getlist('category')
+        if len(domains) != 1:
+            raise family_dns_requests.RequestError('invalid_domain')
+        if len(reasons) > 1:
+            raise family_dns_requests.RequestError('invalid_reason')
+        if len(categories) > 1 or (not categories and (wants_json or 'proposal_form' in request.form)):
+            raise family_dns_requests.RequestError('invalid_category')
+        record, created = family_dns_requests.submit(
+            username, account_id, domains[0], reasons[0] if reasons else '',
+            kind='smart', category=categories[0] if categories else None,
+        )
+    except family_dns_requests.RequestError as error:
+        field = {'invalid_domain': 'domain', 'invalid_reason': 'reason',
+                 'invalid_category': 'category'}.get(error.code, 'form')
+        status = {'capacity': 409, 'ineligible': 403}.get(error.code, 503 if field == 'form' else 422)
+        return failure(field, _proposal_error(error), status)
+
+    if created:
+        from ..family_dns_notifications import notify_request
+        notify_request(record, kind='smart')
+    message = t('family_request_submitted' if created else 'family_request_duplicate', core._lang())
+    if wants_json:
+        try:
+            proposals = family_dns_requests.list_requests(account_id, kind='smart')
+        except family_dns_requests.RequestError:
+            history = None
+        else:
+            history = render_page('smart_request_history.html', 'smart_request_title',
+                                  proposals=proposals, default_category=smart_vpn_catalog.default_category)
+        return jsonify(ok=True, message=message, history=history), 201 if created else 200
+    flash(message, 'ok')
+    return redirect(url_for('smart_vpn_requests_page'), code=303)
+
+
+def _render_smart_catalog(account_id, *, values=None, errors=None, can_propose=True):
+    rules = None
+    try:
+        rules = happ_shared_rules.load_snapshot(core.DATA_DIR, happ_pilot.shared_rules_url())['rules']
+    except (OSError, ValueError):
+        pass
+    proposals, categories, unavailable = [], {}, False
+    try:
+        proposals, categories = family_dns_requests.smart_member_catalog(account_id)
     except family_dns_requests.RequestError:
         unavailable = True
-    return render_page('family_dns_requests.html', 'smart_request_title',
-                       proposals=proposals, protected=True, unavailable=unavailable, request_kind='smart')
+    catalog = _catalog_context(rules, categories, member=True)
+    catalog['offer_proposal'] = can_propose and not unavailable
+    if request.method == 'GET' and request.args.get('view') == 'results':
+        if unavailable or rules is None:
+            abort(503)
+        return render_page('member_catalog_results.html', 'smart_request_title', auth_view=True, **catalog)
+    return render_page(
+        'smart_vpn_catalog.html', 'smart_request_title',
+        category_choices=smart_vpn_catalog.CATEGORIES,
+        default_category=smart_vpn_catalog.default_category,
+        proposals=proposals, unavailable=unavailable,
+        proposal_values=values or {}, proposal_errors=errors or {},
+        proposal_open=bool(errors) or request.args.get('propose') == '1',
+        **catalog,
+    )
 
 
 @core.app.route('/admin/happ-rules/requests/<request_id>/<decision>', methods=['POST'])

@@ -13,6 +13,8 @@ import pytest
 from flask import url_for
 from werkzeug.datastructures import MultiDict
 
+from test_dashboard import DashboardHTML
+from wg_panel.i18n import t
 from wg_panel import (
     account_policy,
     app,
@@ -160,7 +162,7 @@ def test_disabled_pilot_hides_entry_choice_and_all_exports(runtime, monkeypatch)
     for url in ("/dashboard", "/add"):
         page = admin.get(url).get_data(as_text=True)
         assert 'href="/admin/happ-pilot"' not in page
-        assert 'name="client_app"' not in page
+        assert 'id="vpn-picker-happ"' not in page
     assert admin.post("/add", data={"csrf_token": CSRF, "device": "new",
                                           "client_app": "happ"}).status_code == 403
     assert admin.get(f"/device/{PILOT}/download").status_code == 200
@@ -495,9 +497,8 @@ def test_admin_comparison_bundle_has_six_named_modes_and_keeps_other_subscriptio
     assert len(browser(None).get(subscription(name=FOREIGN, mode='bundle')).get_json()) == 3
     assert browser(None).get(subscription(mode='all')).get_json()['dns']['servers'] == [
         'tcp://1.1.1.1', 'tcp://8.8.8.8']
-    page = browser().get(f'/device/{PILOT}/happ', headers={'Accept-Language': 'ru'}).get_data(as_text=True)
-    assert 'Шесть профилей в одной подписке' in page
-    assert 'Одиночная конфигурация ниже' in page
+    page = browser().get(f'/device/{PILOT}/happ?section=modes', headers={'Accept-Language': 'ru'}).get_data(as_text=True)
+    assert t('device_dns_comparison', 'ru') in page
     assert {path.name: path.read_bytes() for path in runtime.clients.glob('*.conf')} == before
 
 
@@ -790,7 +791,7 @@ def test_shared_list_is_exported_for_all_pilots_and_cannot_be_edited_per_account
     assert browser().post('/account/happ-rules', data=rules_form()).status_code == 403
     with pytest.raises(ValueError):
         happ_pilot.save_rules(identity, 'different.example.org', 1)
-    page = browser().get(f'/device/{PILOT}/happ').get_data(as_text=True)
+    page = browser().get(f'/device/{PILOT}/happ?section=modes').get_data(as_text=True)
     assert 'name="rules"' not in page
     assert 'https://github.com/example/policy/blob/main/routing-domains.txt' in page
     assert (runtime.data / 'happ_rules.json').read_bytes() == original
@@ -928,10 +929,15 @@ def test_rules_save_is_csrf_checked_canonical_and_shared_by_account_identity(run
     identity = core.load_users()[ADMIN]["account_id"]
     assert admin.post("/account/happ-rules", data=rules_form(csrf_token="bad")).status_code == 400
     assert happ_pilot.get_rules(identity) == (0, [])
-    assert admin.post("/account/happ-rules", data=rules_form()).status_code == 303
+    saved = admin.post("/account/happ-rules", data=rules_form())
+    assert saved.status_code == 303
+    assert saved.location == f"/device/{PILOT}/happ?mode=custom&section=settings"
     assert happ_pilot.get_rules(identity) == (1, ["domain:example.org", "192.0.2.0/24"])
-    page = admin.get(f"/device/{SECOND}/happ").get_data(as_text=True)
-    assert "domain:example.org" in page and 'name="revision" value="1"' in page
+    for url in (saved.location, f"/device/{SECOND}/happ?section=modes"):
+        page = admin.get(url).get_data(as_text=True)
+        assert "domain:example.org" in page and 'name="revision" value="1"' in page
+    foreign = browser(OTHER).get(saved.location).get_data(as_text=True)
+    assert "domain:example.org" in foreign and 'action="/account/happ-rules"' not in foreign
     other_identity = core.load_users()[OTHER]["account_id"]
     assert happ_pilot.get_rules(other_identity) == (0, [])
     core.mutate_users(lambda users: users[ADMIN].update(account_id="d" * 64))
@@ -975,14 +981,16 @@ def test_failed_rules_updates_never_overwrite_current_owner_list(runtime, change
 def test_device_label_is_escaped_in_happ_page_and_json_stays_collapsed(runtime):
     label = "test <script>synthetic()</script>"
     traffic.mutate_device_meta(lambda meta: meta[PILOT].update(device=label))
-    page = browser().get(f"/device/{PILOT}/happ").get_data(as_text=True)
-    assert "test &lt;script&gt;synthetic()&lt;/script&gt;" in page
-    assert "<script>synthetic()</script>" not in page
-    details = re.findall(r'<details class="happ-private-details"([^>]*)>(.*?)</details>',
-                         page, re.DOTALL)
-    assert len(details) == 2 and all("open" not in attrs for attrs, _body in details)
-    assert any('id="happ-config-block"' in body for _attrs, body in details)
-    assert page.count("data-copy-status") == 2
+    client = browser()
+    path = f"/device/{PILOT}/happ"
+    for suffix in ("", "?section=modes", "?section=settings", "?mode=custom&preview=1"):
+        body = client.get(path + suffix).get_data(as_text=True)
+        assert "test &lt;script&gt;synthetic()&lt;/script&gt;" in body
+        assert "<script>synthetic()</script>" not in body
+        preview = suffix.endswith("preview=1")
+        assert ('id="happ-config-block"' in body) is preview
+    page = DashboardHTML(client.get(path + "?section=modes").get_data(as_text=True))
+    assert not any(node["attrs"].get("id") == "profile-file" for node in page.nodes)
 
 
 @pytest.mark.parametrize("target_state", ["missing", "invalid"])

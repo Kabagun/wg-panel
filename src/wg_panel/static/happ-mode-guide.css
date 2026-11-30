@@ -1,0 +1,63 @@
+.happ-modes-guide {
+  container-type: inline-size;
+}
+
+.happ-modes-guide h2 {
+  margin: 0;
+  line-height: 1.35;
+  font-size: clamp(17px, 2vw, 20px);
+}
+
+.happ-modes-guide .happ-transport-hint {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.happ-access-main > .happ-modes-guide, .vpn-picker > .happ-modes-guide {
+  margin: 16px 0;
+  padding: clamp(16px, 3vw, 26px);
+}
+
+.happ-modes-guide .happ-route-list { margin: 12px 0 0; }
+.happ-modes-guide .happ-route-list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.happ-modes-guide .happ-route-list > div:last-child { padding-bottom: 0; }
+.happ-modes-guide dt { font-weight: 650; }
+.happ-modes-guide dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.happ-hotspot-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: fit-content;
+  margin-top: 7px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--blue-soft);
+  color: var(--ink);
+}
+.happ-hotspot-note svg { flex: none; margin-top: 2px; color: var(--blue-hover); }
+
+@container (min-width: 560px) {
+  .vpn-picker .happ-route-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .vpn-picker .happ-route-list > div {
+    align-content: start;
+    padding: 12px 0 0;
+  }
+}

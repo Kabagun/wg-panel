@@ -2,8 +2,8 @@
 
 import copy
 import re
-from html import unescape
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from flask import session
@@ -69,9 +69,11 @@ def test_noneligible_member_sees_only_classic_creation_without_pilot_advertising
     body = response.get_data(as_text=True)
     page = DashboardHTML(body)
     assert response.status_code == 200
-    assert len(page.with_class("vpn-choice-card")) == 1
-    assert page.with_class("vpn-choice-wireguard")[0]["attrs"]["href"] == "/add?client_app=wireguard"
-    assert not page.with_class("vpn-choice-happ")
+    picker, = page.with_class("vpn-picker")
+    assert picker["attrs"]["method"] == "get" and picker["attrs"]["action"] == "/add"
+    radio, = [node for node in page.within(picker) if node["attrs"].get("name") == "client_app"]
+    assert radio["attrs"]["type"] == "radio" and radio["attrs"]["value"] == "wireguard"
+    assert "checked" not in radio["attrs"] and "required" in radio["attrs"]
     assert "Happ" not in body and "happ.info" not in body
     assert "client_app=happ" not in body and 'aria-disabled="true"' not in body
 
@@ -80,8 +82,12 @@ def test_noneligible_member_sees_only_classic_creation_without_pilot_advertising
 def test_eligible_accounts_choose_happ_through_normal_device_creation(runtime, username):
     body = browser(username).get("/add").get_data(as_text=True)
     page = DashboardHTML(body)
-    assert len(page.with_class("vpn-choice-card")) == 2
-    assert page.with_class("vpn-choice-happ")[0]["attrs"]["href"] == "/add?client_app=happ"
+    picker, = page.with_class("vpn-picker")
+    assert picker["attrs"]["method"] == "get" and picker["attrs"]["action"] == "/add"
+    radios = {node["attrs"]["value"]: node["attrs"] for node in page.within(picker)
+              if node["attrs"].get("name") == "client_app" and node["attrs"].get("type") == "radio"}
+    assert set(radios) == {"wireguard", "happ"}
+    assert all("checked" not in attrs and "required" in attrs for attrs in radios.values())
     assert not re.search(r'class="nav-link[^\"]*" href="/admin/happ-pilot"', body)
 
 
@@ -125,7 +131,8 @@ def test_dashboard_happ_type_and_bundle_do_not_become_wireguard_when_creation_is
     assert "/device/pilot-happ/download" not in hrefs
 
 
-def render_detail(username="pilot-member", *, options=None, locked=False, lang="en"):
+def render_detail(username="pilot-member", *, options=None, locked=False, lang="en",
+                  query="", **overrides):
     context = {
         "device": {"device": "synthetic-phone", "safe_internet": locked}, "wg_name": "pilot-happ",
         "mode": "custom",
@@ -142,73 +149,147 @@ def render_detail(username="pilot-member", *, options=None, locked=False, lang="
     }
     if options is not None:
         context.update(transport_options=options, transport="vless-reality")
-    with app.test_request_context("/device/pilot-happ/happ"):
+    context.update(overrides)
+    with app.test_request_context("/device/pilot-happ/happ" + query):
         session.update(user=username, account_id=core.load_users()[username]["account_id"],
                        session_version=1, _csrf_token="synthetic-csrf")
         return render_page("happ_device.html", "happ_title", lang=lang, **context)
 
 
 @pytest.mark.parametrize("lang", ["en", "ru"])
-@pytest.mark.parametrize("locked", [False, True])
-@pytest.mark.family_archive
-def test_preview_only_selects_mode_and_keeps_server_selected_transport_in_details(runtime, lang, locked):
-    inventory = [
-        {"id": "vless-reality", "title": "VLESS Reality", "available": True},
-    ]
-    body = render_detail(options=inventory, locked=locked, lang=lang)
+@pytest.mark.parametrize("query,active", [
+    ("", "connect"), ("?mode=custom", "connect"), ("?section=unknown", "connect"),
+    ("?section=modes", "settings"), ("?mode=custom&preview=1", "settings"),
+    ("?section=settings", "settings"), ("?rename=1", "settings"),
+    ("?platform=windows", "connect"), ("?section=settings&platform=ios", "settings"),
+])
+def test_device_sections_are_accessible_links_with_one_current_page(runtime, lang, query, active):
+    body = render_detail(query=query, lang=lang)
     page = DashboardHTML(body)
-    assert not [node for node in page.nodes if node["attrs"].get("name") == "transport"]
-    assert not page.with_class("happ-transport-list")
-    details, = page.with_class("happ-technical-details")
-    assert details["tag"] == "details" and "open" not in details["attrs"]
-    assert t("happ_selected_transport", lang) in details["text"]
-    assert "VLESS Reality" in details["text"]
-    assert not [node for node in page.within(details) if node["tag"] in {"input", "select", "button", "a"}]
-    links = [node["attrs"]["href"] for node in page.nodes if node["tag"] == "a"]
-    mode = "custom"
-    assert f"/device/pilot-happ/happ/{mode}/download" in links
-    assert "/device/pilot-happ/happ/bundle/download" in links
-    assert not any("transport=" in link for link in links)
-    assert t("happ_import_hint", lang) in unescape(body)
-    assert "WireGuard baseline" not in body and "Hysteria2" not in body
-    assert "×" not in body and "= 9" not in body
+    nav, = page.with_class("device-tabs")
+    assert nav["tag"] == "nav" and nav["attrs"]["aria-label"] == t("device_sections", lang)
+    tabs = [node for node in page.within(nav) if node["tag"] == "a"]
+    for tab, name in zip(tabs, ("connect", "settings"), strict=True):
+        url = urlsplit(tab["attrs"]["href"])
+        assert url.path == "/device/pilot-happ/happ"
+        expected = {key: values for key, values in parse_qs(query.removeprefix("?")).items()
+                    if key in {"mode", "platform"}}
+        if name == "settings":
+            expected["section"] = ["settings"]
+        assert parse_qs(url.query) == expected
+        assert "data-device-tab" in tab["attrs"]
+        assert tab["text"] == t(f"device_tab_{name}", lang)
+        assert tab["attrs"].get("aria-current") == ("page" if active == name else None)
+    assert bool(page.with_class("device-setup-panel")) is (active == "connect")
+    assert not page.with_class("phone-setup-guide")
+    assert not page.with_class("happ-modes-guide")
+    assert bool(page.with_class("happ-settings")) is (active == "settings")
     assert 'class="back-link" href="/dashboard"' in body
     assert "HAPP · " + t("happ_pilot_badge", lang) in body
     assert 'href="/admin/' not in body
-    assert "WireGuard VPN</span>" not in body
-    assert not [node for node in page.nodes if node["attrs"].get("name") in {"ping", "interval", "update_interval"}]
-    assert t('happ_modes_family_dns' if locked else 'happ_modes_account_dns',lang) in unescape(body)
-    mode_select, = [node for node in page.nodes if node["tag"] == "select"
-                    and node["attrs"].get("name") == "mode"]
-    mode_options = [node for node in page.within(mode_select) if node['tag']=='option']
-    assert {node['attrs']['value'] for node in mode_options} == {'all','custom','by-ru-direct'}
-    assert not any('disabled' in node['attrs'] for node in mode_options)
+    assert not any(node["attrs"].get("name") in {"transport", "ping", "interval", "update_interval"}
+                   for node in page.nodes)
 
 
 def test_legacy_detail_does_not_advertise_unconfigured_transports(runtime):
-    body = render_detail()
+    body = render_detail(query="?section=settings")
     assert 'name="transport"' not in body
     assert not DashboardHTML(body).with_class("happ-technical-details")
     assert "VLESS" not in body and "Hysteria2" not in body
-    assert 'href="/device/pilot-happ/happ/custom/download"' in body
-    assert 'href="/device/pilot-happ/happ/bundle/download"' in body
 
 
-def test_backend_transport_titles_are_autoescaped(runtime):
-    body = render_detail(options=[{"id": "vless-reality", "title": '<script>synthetic()</script>',
-                                   "available": True}])
-    assert "<script>synthetic()</script>" not in body
-    assert "&lt;script&gt;synthetic()&lt;/script&gt;" in body
+@pytest.mark.parametrize("account_link_enabled", [False, True])
+def test_detail_offers_native_download_copy_and_inline_qr(runtime, account_link_enabled):
+    qr_data = "data:image/svg+xml;base64,c3ludGhldGlj"
+    body = render_detail(query="?platform=windows", qr=qr_data, account_link_enabled=account_link_enabled)
+    assert 'href="/static/happ-device.css"' in body
+    page = DashboardHTML(body)
+    connect, = page.with_class("device-setup-panel")
+    qr, = page.with_class("device-scan")
+    options = page.within(connect)
+    installer, profile = page.with_class("setup-step")
+    downloads, = [node for node in page.within(installer) if "data-platform-downloads" in node["attrs"]]
+    x64, arm64 = [node for node in page.within(downloads) if "data-happ-installer" in node["attrs"]]
+    for node, arch in ((x64, "x64"), (arm64, "arm64")):
+        assert node["attrs"]["data-happ-installer"] == arch
+        assert node["attrs"]["href"].endswith(f"/setup-Happ.{arch}.exe")
+    assert 'src="/static/happ-installer.js" data-release="/help/install/happ-release.json"' in body
+    app_link, = [node for node in options if node["attrs"].get("href", "").startswith("happ://add/")]
+    copy_link, = [node for node in options
+                  if node["attrs"].get("data-copy-target") == "happ-subscription-url"]
+    private_url, = [node for node in options if node["attrs"].get("id") == "happ-subscription-url"]
+    bundle, = [node for node in options if node["attrs"].get("href") == "/device/pilot-happ/happ/bundle/download"]
+    assert page.nodes.index(installer) < page.nodes.index(profile)
+    assert app_link["text"] == t("happ_open_app", "en")
+    assert copy_link["attrs"]["data-copy-success"] == t("happ_subscription_copied", "en")
+    assert not any(parent["tag"] == "details"
+                   for node in (app_link, copy_link, bundle) for parent in node["ancestors"])
+    assert "hidden" in private_url["attrs"] and private_url["text"] == "https://vpn.example.org/sub/synthetic/bundle"
+    assert page.nodes.index(app_link) < page.nodes.index(copy_link) < page.nodes.index(qr)
+    assert qr["tag"] == "figure" and not any(p["tag"] == "details" for p in qr["ancestors"])
+    img, = [node for node in page.within(qr) if node["tag"] == "img"]
+    assert img["attrs"]["src"] == qr_data and img["attrs"]["alt"] == t("happ_qr_alt", "en")
+    status, = [node for node in options if "data-copy-status" in node["attrs"]]
+    assert status["attrs"]["role"] == "status" and status["attrs"]["aria-live"] == "polite"
+    assert not any(node["attrs"].get("href", "").startswith("/help/install?") for node in options)
+    privacy_key = "device_private_account" if account_link_enabled else "device_private_profile"
+    assert t(privacy_key, "en") in connect["text"]
 
 
-def test_only_selected_transport_is_shown_even_if_backend_supplies_extra_options(runtime):
-    body = render_detail(options=[
+@pytest.mark.parametrize("query,preview", [("?section=modes", False), ("?mode=custom&preview=1", True)])
+def test_settings_omit_mode_downloads_and_legacy_preview_still_works(runtime, query, preview):
+    body = render_detail(query=query)
+    page = DashboardHTML(body)
+    settings, = page.with_class("happ-settings")
+    links = [node["attrs"]["href"] for node in page.within(settings) if node["tag"] == "a"]
+    assert not any(link.endswith("/download") or "preview=1" in link for link in links)
+    assert "/happ/requests" not in links
+    assert not page.with_class("happ-file-list")
+    assert ('id="happ-config-block"' in body) is preview
+    assert ('data-copy-target="happ-config-block"' in body) is preview
+    assert any('/rotate' in node["attrs"].get("action", "") for node in page.nodes)
+    assert "synthetic/bundle" not in body
+
+
+def test_settings_has_protected_rotation_and_removal_without_connection_data(runtime):
+    body = render_detail(query="?section=settings")
+    page = DashboardHTML(body)
+    settings, = page.with_class("happ-settings")
+    rotation, = [node for node in page.within(settings) if node["tag"] == "form"
+                 and node["attrs"]["action"].endswith("/rotate")]
+    assert rotation["attrs"]["method"] == "post"
+    assert rotation["attrs"]["action"] == "/device/pilot-happ/happ/rotate"
+    rotation_fields = {node["attrs"]["name"]: node["attrs"]["value"]
+                       for node in page.within(rotation) if node["tag"] == "input"}
+    assert rotation_fields == {"csrf_token": "synthetic-csrf", "mode": "custom"}
+    delete, = [node for node in page.within(settings) if "data-delete-open" in node["attrs"]]
+    assert delete["attrs"]["href"] == "/device/pilot-happ/delete/confirm"
+    assert "synthetic/bundle" not in body and 'id="happ-config-block"' not in body
+
+
+def test_admin_shared_rules_status_and_manage_link_stay_visible_on_connect(runtime):
+    body = render_detail(username="operator", shared_rules_status="delayed",
+                         shared_rules_publication={"status": "error"})
+    page = DashboardHTML(body)
+    assert page.with_class("device-setup-panel") and not page.with_class("happ-tools")
+    delayed, publication = page.with_class("happ-compact-status")
+    assert t("happ_shared_delayed", "en") in delayed["text"]
+    assert t("happ_admin_publication_error", "en") in publication["text"]
+    for status in (delayed, publication):
+        assert status["attrs"]["role"] == "status"
+        assert not any(parent["tag"] == "details" for parent in status["ancestors"])
+    manage, = [node for node in page.within(publication) if node["tag"] == "a"]
+    assert manage["attrs"]["href"] == "/admin/happ-rules"
+
+
+def test_settings_do_not_claim_a_server_selected_transport(runtime):
+    inventory = [
         {"id": "wireguard", "title": "WireGuard baseline", "available": True},
         {"id": "vless-reality", "title": "VLESS Reality", "available": True},
         {"id": "hysteria2", "title": "Hysteria2", "available": True},
-    ])
+    ]
+    body = render_detail(query="?section=settings", options=inventory)
     page = DashboardHTML(body)
-    details, = page.with_class("happ-technical-details")
-    assert "VLESS Reality" in details["text"]
-    assert "WireGuard baseline" not in body and "Hysteria2" not in body
-    assert not [node for node in page.nodes if node["attrs"].get("name") == "transport"]
+    assert not page.with_class("happ-technical-details")
+    assert t("happ_selected_transport", "en") not in body
+    assert all(option["title"] not in body for option in inventory)

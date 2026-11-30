@@ -1,12 +1,24 @@
+import hmac
+import logging
 import secrets
 
 from flask import Response, flash, redirect, request, session, url_for
 
-from .. import happ_pilot
+from .. import core, happ_pilot, happ_shared_rules, smart_vpn_catalog
 from ..account_policy import account_safe_internet_locked, effective_safe_internet
 from ..auth import approved_required
 from ..connection_config import connection_details
 from ..core import _lang, _now, _wireguard_lock, app, load_users
+from ..device_cleanup import cleanup_estimates
+from ..device_labels import (
+    MAX_DEVICE_LABEL_LENGTH,
+    device_label,
+    rename_revision,
+    save_device_label,
+    validate_device_label,
+)
+from ..happ_config import MODES
+from ..happ_peers import is_internal
 from ..i18n import t
 from ..security import csrf_token
 from ..telegram import send_telegram
@@ -24,6 +36,8 @@ from ..wireguard import (
 )
 from .family_dns import family_protection_required
 
+logger = logging.getLogger(__name__)
+
 
 @app.route("/dashboard")
 @approved_required
@@ -34,22 +48,23 @@ def dashboard():
     device_names = get_user_devices(username)
     max_devices = user.get("max_devices", 3)
     devices = []
+    cleanup_devices = {}
     for name in device_names:
         wg_name = client_name(username, name)
         metadata = get_device(wg_name) or {}
         if metadata.get('happ_transport_internal'):
             continue
+        cleanup_devices[wg_name] = metadata
         devices.append({
-            "device": name,
+            "device": device_label(metadata) if metadata else name,
             "wg_name": wg_name,
             "safe_internet": effective_safe_internet(metadata) or account_locked,
             "deletion_protected": bool(metadata.get("deletion_protected")),
-            "connection": connection_details(get_config(wg_name)),
             "happ_pilot": metadata.get('happ_pilot') is True,
         })
     used = len(devices)
     return render_page(
-        "dashboard.html", "ui_devices", devices=devices,
+        "dashboard.html", "ui_devices", devices=devices, cleanup=cleanup_estimates(cleanup_devices, user),
         max_devices=max_devices,
         limit_text=t("dash_unlim", _lang()) if max_devices == -1 else str(max_devices),
         available="∞" if max_devices == -1 else max(0, max_devices - used),
@@ -116,7 +131,15 @@ def add_device():
             else:
                 flash(f"Failed to create device: {error}", "error")
 
-    return render_page("add_device.html", "ui_add", selected_client=selected_client,
+    route_services = []
+    if not selected_client and happ_pilot.available_for_user(user):
+        try:
+            rules = happ_shared_rules.load_snapshot(core.DATA_DIR, happ_pilot.shared_rules_url())
+        except (OSError, ValueError):
+            pass  # The diagram uses a generic listed site when the catalog is unavailable.
+        else:
+            route_services = smart_vpn_catalog.preview_services(rules["rules"])
+    return render_page("add_device.html", "ui_add", selected_client=selected_client, route_services=route_services,
                        account_locked=account_safe_internet_locked(username))
 
 
@@ -124,17 +147,40 @@ def _authorized_device(wg_name):
     username = session["user"]
     user = load_users().get(username, {})
     device = get_device(wg_name)
-    if not device or device.get('happ_transport_internal'):
+    if not device or is_internal(device):
         return None, user
     if user.get("role") != "admin" and device["owner"] != username:
         return None, user
     return device, user
 
 
+def _rename_allowed(device, owner, actor):
+    return (
+        owner.get("approved") and owner.get("account_id")
+        and not any(owner.get(flag) or actor.get(flag)
+                    for flag in ("paused", "pause_pending", "revoking"))
+        and not any(device.get(flag) for flag in (
+            "happ_transport_deleting", "happ_transport_provisioning",
+        ))
+        and (device.get("happ_pilot") is not True or (
+            happ_pilot.available_for_user(owner) and not device.get("deletion_protected")
+            and device.get("vpn_type", "wireguard") == "wireguard"
+        ))
+    )
+
+
+def device_rename_context(device, owner, actor=None):
+    if actor is None:
+        actor = load_users().get(session["user"], {})
+    revision = (rename_revision(device, owner, csrf_token())
+                if _rename_allowed(device, owner, actor) else None)
+    return {"rename_revision": revision, "rename_label_limit": MAX_DEVICE_LABEL_LENGTH}
+
+
 @app.route("/device/<wg_name>")
 @approved_required
 def view_device(wg_name):
-    device, _user = _authorized_device(wg_name)
+    device, actor = _authorized_device(wg_name)
     if not device:
         flash("Device not found or access denied.", "error")
         return redirect(url_for("dashboard"))
@@ -145,13 +191,53 @@ def view_device(wg_name):
         flash("Device not found.", "error")
         return redirect(url_for("dashboard"))
 
+    owner = actor if device["owner"] == session["user"] else load_users().get(device["owner"], {})
     return render_page(
         "device.html", "ui_devices", device=device, wg_name=wg_name,
         config=config, qr=qr_svg_b64(wg_name),
         connection=connection_details(config, include_public_key=True),
-        owner_paused=bool(load_users().get(device["owner"], {}).get("paused")),
-        owner_pause_pending=bool(load_users().get(device["owner"], {}).get("pause_pending")),
+        owner_paused=bool(owner.get("paused")), owner_pause_pending=bool(owner.get("pause_pending")),
+        **device_rename_context(device, owner, actor),
     )
+
+
+@app.route("/device/<wg_name>/rename", methods=["POST"])
+@approved_required
+def rename_device(wg_name):
+    # approved_required holds the device lifecycle lock through authorization and persistence.
+    device, actor = _authorized_device(wg_name)
+    owner = load_users().get(device["owner"], {}) if device else {}
+    if not device or not _rename_allowed(device, owner, actor):
+        flash(t("device_rename_unavailable", _lang()), "error")
+        return redirect(url_for("dashboard"), code=303)
+
+    view = "view_happ_device" if device.get("happ_pilot") is True else "view_device"
+    view_args = {"wg_name": wg_name}
+    mode = request.form.get("mode")
+    if view == "view_happ_device" and mode in MODES:
+        view_args["mode"] = mode
+    revisions = request.form.getlist("rename_revision")
+    labels = request.form.getlist("display_label")
+    expected = rename_revision(device, owner, csrf_token())
+    label = validate_device_label(labels[0]) if len(labels) == 1 else None
+    if (not expected or len(revisions) != 1
+            or not hmac.compare_digest(expected.encode("ascii"), revisions[0].encode("utf-8"))):
+        feedback = "device_rename_stale"
+    elif label is None:
+        feedback = "device_rename_invalid"
+    else:
+        try:
+            if label != device_label(device):
+                save_device_label(wg_name, label)
+        except (OSError, ValueError):
+            logger.exception("Could not save device label for %s", wg_name)
+            feedback = "device_rename_failed"
+        else:
+            flash(t("device_rename_success", _lang()), "ok")
+            return redirect(url_for(view, **view_args), code=303)
+
+    flash(t(feedback, _lang()), "error")
+    return redirect(url_for(view, **view_args, rename="1"), code=303)
 
 
 @app.route("/device/<wg_name>/safe-internet", methods=["POST"])

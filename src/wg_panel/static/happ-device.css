@@ -1,0 +1,60 @@
+.happ-workspace .device-heading { margin-bottom: 0; }
+.happ-tool { min-width: 0; }
+.happ-profile-download {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  color: var(--blue-hover); font-size: 14px;
+}
+.happ-profile-actions svg { flex: none; }
+.happ-tool > summary, .happ-request-link {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px;
+  color: var(--blue-hover); font-weight: 600; list-style: none; cursor: pointer;
+}
+.happ-tool > summary::-webkit-details-marker { display: none; }
+.happ-tool > summary::after {
+  content: ''; width: 7px; height: 7px; flex: 0 0 auto; margin: 0 4px;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translateY(-2px);
+}
+.happ-tool[open] > summary::after { transform: rotate(225deg) translate(-2px, -1px); }
+.happ-workspace pre { max-width: 100%; max-height: 15rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--canvas); border-radius: 8px; }
+.happ-workspace .happ-privacy { display: flex; align-items: flex-start; gap: 6px; margin: 10px 0 0; font-size: 13px; }
+.happ-privacy svg { flex-shrink: 0; margin-top: 2px; }
+.happ-tools { margin-top: 14px; }
+.happ-tools.panel { padding: 4px clamp(16px, 2.4vw, 26px); }
+.happ-tools > * + * { border-top: 1px solid var(--line); }
+.happ-tool { padding: 3px 0; }
+.happ-tool > summary { color: var(--ink); }
+.happ-tool > summary::after { margin-left: auto; }
+.happ-tool > .form-stack { padding-bottom: 12px; }
+.happ-tool textarea { max-width: 100%; width: 100%; resize: vertical; }
+.happ-setting { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 14px; padding: 14px 0; }
+.happ-setting h2 { font-size: 16px; margin: 0; }
+.happ-setting p { color: var(--muted); margin: 3px 0; font-size: 14px; overflow-wrap: anywhere; }
+.happ-setting > div, .happ-setting .device-rename { min-width: 0; max-width: 100%; }
+.happ-setting:has(.device-rename) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.happ-setting .device-rename { margin: 0; justify-self: end; }
+.happ-setting .device-rename > summary { display: flex; width: fit-content; margin-inline-start: auto; }
+.happ-setting .device-rename[open] { width: min(24rem, 100%); }
+.happ-setting .device-rename[open] .device-rename-form { position: static; width: 100%; }
+.happ-tools .happ-preview { padding: 10px 0; }
+.happ-preview > strong { margin-right: 10px; }
+@media (max-width: 600px) {
+  .setup-step .happ-profile-actions {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px; margin-top: 4px;
+  }
+  .happ-profile-actions .primary { grid-column: 1 / -1; }
+  .app-body .happ-profile-actions :is(.secondary, .happ-profile-download) {
+    display: flex; align-items: center; justify-content: center; align-self: stretch; gap: 6px;
+    min-height: 44px; padding: 6px; border: 1px solid var(--line); border-radius: 8px;
+    color: var(--ink); background: white; font-size: 14px; font-weight: 500; line-height: 1.3;
+    text-align: center; text-decoration: none;
+  }
+  .happ-profile-actions :is(.secondary, .happ-profile-download):hover { border-color: var(--blue); }
+  .setup-step-body > .copy-toast:empty { position: absolute; margin: 0; }
+}
+@media (max-width: 480px) {
+  .happ-setting { align-items: flex-start; }
+  .happ-setting:has(.device-rename[open]) { grid-template-columns: minmax(0, 1fr); }
+  .happ-setting .device-rename[open] { width: 100%; }
+  .happ-setting .button { white-space: normal; }
+}

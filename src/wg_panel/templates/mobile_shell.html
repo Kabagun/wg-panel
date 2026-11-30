@@ -1,0 +1,52 @@
+{% macro install_control(mobile=false) %}
+<div class="pwa-install{{ ' pwa-menu-install' if mobile }}" data-pwa-install{% if not mobile %} hidden{% endif %}>
+  <button type="button" class="pwa-install-action" data-pwa-prompt hidden>{{ icon('down', 17) }}{{ tr('pwa_install_action') }}</button>
+  <a class="pwa-install-action" href="{{ url_for('pwa_install') }}" data-pwa-fallback{% if request.endpoint == 'pwa_install' %} aria-current="page"{% endif %}>{{ icon('phone', 17) }}{{ tr('pwa_install_mobile_action') }}</a>
+</div>
+{% endmacro %}
+
+{% set rules_link = (happ_pilot_enabled|default(false) or happ_public_enabled|default(false)) and happ_rules_managed|default(false) if is_admin else happ_rules_managed|default(false) and happ_available|default(false) %}
+{% set requests_endpoint = ('admin_happ_rules' if is_admin else 'smart_vpn_requests_page') if rules_link else 'family_dns_requests_page' if family_dns_available|default(false) else none %}
+
+{% macro account_panel() %}
+<div class="mobile-account-panel">
+  <div class="mobile-account-identity" data-tour-anchor="account-info"><strong>{{ current_username }}</strong><span>{{ tr('ui_admin' if is_admin else 'ui_member') }}</span></div>
+  {% if is_admin or (family_dns_available|default(false) and requests_endpoint != 'family_dns_requests_page') %}
+  <nav aria-label="{{ tr('ui_workspace') }}">
+    {% if family_dns_available|default(false) and requests_endpoint != 'family_dns_requests_page' %}<a href="{{ url_for('family_dns_requests_page') }}">{{ icon('globe', 19) }}{{ tr('family_request_title') }}</a>{% endif %}
+    {% if is_admin %}
+    <p class="mobile-account-group">{{ tr('ui_admin_section') }}</p>
+    <a href="{{ url_for('admin_panel') }}">{{ icon('grid', 19) }}{{ tr('ui_overview') }}</a>
+    <a href="{{ url_for('admin_users') }}">{{ icon('users', 19) }}{{ tr('ui_users') }}</a>
+    <a href="{{ url_for('admin_devices') }}">{{ icon('devices', 19) }}{{ tr('ui_all_devices') }}</a>
+    {% if family_protection_enabled|default(false) %}<a href="{{ url_for('admin_family_dns') }}">{{ icon('shield', 19) }}{{ tr('family_dns_title') }}</a>{% endif %}
+    <a href="{{ url_for('traffic_page') }}">{{ icon('chart', 19) }}{{ tr('ui_traffic') }}</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+  {{ install_control(mobile=true) }}
+  {% if tour_account_key|default(false) %}<button class="mobile-logout cabinet-tour-start" type="button" data-tour-start hidden>{{ icon('info', 18) }}{{ tr('ui_tour_title') }}</button>{% endif %}
+  <button type="submit" class="mobile-logout" form="logout-form">{{ icon('logout', 18) }}{{ tr('nav_logout') }}</button>
+</div>
+{% endmacro %}
+
+{% macro mobile_header() %}
+<header class="mobile-header">
+  <a class="mobile-brand" href="{{ url_for('dashboard') }}"><span class="brand-mark">{{ icon('shield', 23) }}</span><span>Kabagun VPN</span></a>
+  <details class="mobile-account" data-mobile-menu>
+    <summary class="mobile-account-toggle" data-tour-anchor="account" aria-label="{{ tr('mobile_account_menu') }}"><span class="avatar">{{ current_username[:1]|upper }}</span></summary>
+    {{ account_panel() }}
+  </details>
+</header>
+{% endmacro %}
+
+{% macro mobile_dock() %}
+<nav class="mobile-dock{{ ' is-paused' if current_paused }}" aria-label="{{ tr('mobile_navigation') }}">
+  <a class="mobile-dock-link{{ ' is-current' if request.endpoint == 'dashboard' or request.path.startswith('/device/') }}" href="{{ url_for('dashboard') }}" data-tour-anchor="home"{% if request.endpoint == 'dashboard' or request.path.startswith('/device/') %} aria-current="page"{% endif %}>{{ icon('devices', 25) }}<span>{{ tr('mobile_devices') }}</span></a>
+  {% if not current_paused %}<a class="mobile-dock-link mobile-dock-add{{ ' is-current' if request.endpoint == 'add_device' }}" href="{{ url_for('add_device') }}" data-tour-anchor="add"{% if request.endpoint == 'add_device' %} aria-current="page"{% endif %}><span class="mobile-add-mark">{{ icon('plus', 28) }}</span><span>{{ tr('mobile_add') }}</span></a>
+  {% elif tour_account_key|default(false) and request.endpoint == 'dashboard' %}<a class="mobile-dock-link mobile-dock-add" href="{{ url_for('tour_example', screen='choose') }}" data-tour-fallback="add" hidden><span class="mobile-add-mark">{{ icon('plus', 28) }}</span><span>{{ tr('mobile_add') }}</span></a>{% endif %}
+  {% if requests_endpoint %}
+  <a class="mobile-dock-link{{ ' is-current' if request.endpoint == requests_endpoint }}" href="{{ url_for(requests_endpoint) }}"{% if requests_endpoint in ['admin_happ_rules', 'smart_vpn_requests_page'] %} data-tour-anchor="sites"{% endif %}{% if request.endpoint == requests_endpoint %} aria-current="page"{% endif %}>{{ icon('globe', 25) }}<span>{{ tr('mobile_rules' if is_admin else 'smart_request_short' if requests_endpoint == 'smart_vpn_requests_page' else 'mobile_requests') }}</span></a>
+  {% endif %}
+</nav>
+{% endmacro %}

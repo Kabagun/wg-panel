@@ -1,0 +1,534 @@
+"use strict";
+
+{
+  const dialog = document.querySelector("[data-cabinet-tour]");
+  if (dialog && typeof dialog.show === "function") {
+    const root = document.documentElement;
+    const russian = root.lang === "ru";
+    const say = (ru, en) => russian ? ru : en;
+    const home = dialog.dataset.tourHome;
+    const examplePath = dialog.dataset.tourExample;
+    const storageKey = `kabagun:vpn-tour:1:${dialog.dataset.tourAccount}:${dialog.dataset.tourSession}`;
+    const steps = ["devices", "choose", "name", "profile", "settings", "catalog", "account"];
+    const catalogPaths = ["/happ/requests", "/admin/happ-rules"];
+    const close = dialog.querySelector("[data-tour-close]");
+    const back = dialog.querySelector("[data-tour-back]");
+    const next = dialog.querySelector("[data-tour-next]");
+    const title = dialog.querySelector("#cabinet-tour-title");
+    const description = dialog.querySelector("#cabinet-tour-description");
+    const feedback = dialog.querySelector("[data-tour-feedback]");
+    const count = dialog.querySelector("[data-tour-count]");
+    const ring = dialog.querySelector("[data-tour-ring]");
+    const pointer = dialog.querySelector("[data-tour-pointer]");
+    const card = dialog.querySelector("[data-tour-card]");
+    const mobile = window.matchMedia("(max-width: 760px)");
+    const body = document.body;
+    const inert = [];
+    const shownFallbacks = [];
+    let activeAction = null;
+    let originalHref = null;
+    let descriptions = [];
+    let progress = null;
+    let trigger = null;
+    let busy = false;
+    let frame = 0;
+    let observed = null;
+
+    function store(key, value) {
+      try {
+        if (value) sessionStorage.setItem(key, JSON.stringify(value));
+        else sessionStorage.removeItem(key);
+      } catch {
+        // The isolated example still has ordinary navigation when tab storage is unavailable.
+      }
+    }
+
+    function read(key) {
+      try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; }
+    }
+
+    function sample(screen) {
+      return `${examplePath}?screen=${screen}`;
+    }
+
+    function currentExample() {
+      return document.querySelector("[data-example-workspace]")?.dataset.exampleScreen;
+    }
+
+    function safeReturn(value) {
+      if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return null;
+      try {
+        const url = new URL(value, location.origin);
+        const allowed = /^\/(?:dashboard|add|traffic|happ\/requests|family-dns\/requests|pwa\/install|admin(?:\/(?:users(?:\/[a-z0-9-]{1,32}\/edit)?|devices|happ-rules|happ-pilot))?|device\/[a-z0-9_-]{1,128}(?:\/happ)?)$/;
+        if (url.origin !== location.origin || !allowed.test(url.pathname)) return null;
+        const options = {
+          client_app: /^(?:happ|wireguard)$/,
+          section: /^(?:connect|settings|modes)$/,
+          platform: /^(?:windows|ios|android|macos|linux)$/,
+          mode: /^(?:all|custom|by-ru-direct|dns-trial)$/,
+          transport: /^(?:wireguard|vless-reality|hysteria2)$/,
+          rename: /^1$/,
+          preview: /^1$/,
+          status: /^(?:all|active|paused|pending|attention|revoking)$/,
+        };
+        const query = new URLSearchParams();
+        for (const [key, val] of url.searchParams) {
+          if (Object.hasOwn(options, key) && options[key].test(val)) query.append(key, val);
+        }
+        const hash = /^#(?:profile-file|cleanup-help|shared-domain-table|catalog-results)$/.test(url.hash) ? url.hash : "";
+        return url.pathname + (query.size ? "?" + query : "") + hash;
+      } catch { return null; }
+    }
+
+    function draftFields() {
+      const byPage = {
+        "/add": ["client_app", "device"],
+        "/happ/requests": ["domain", "category", "q"],
+        "/admin/happ-rules": ["domain", "q"],
+        "/family-dns/requests": ["domain", "category", "q"],
+      };
+      const fields = byPage[location.pathname] ?? [];
+      return [...document.querySelectorAll("#main form input, #main form select, #main form textarea")]
+        .filter((field) => fields.includes(field.name) || (field.name === "display_label" && /^\/device\//.test(location.pathname)))
+        .filter((field) => !field.disabled && !field.readOnly
+          && !["hidden", "password", "file"].includes(field.type));
+    }
+
+    function draftSnapshot() {
+      const fields = draftFields();
+      return fields.flatMap((field, index) => {
+        if (field.type === "radio" || field.type === "checkbox") {
+          return field.checked !== field.defaultChecked ? [{index, name: field.name, checked: field.checked}] : [];
+        }
+        const original = field instanceof HTMLSelectElement
+          ? [...field.options].find((option) => option.defaultSelected)?.value ?? field.options[0]?.value
+          : field.defaultValue;
+        return field.value !== original ? [{index, name: field.name, value: field.value.slice(0, 256)}] : [];
+      });
+    }
+
+    function restoreDraft() {
+      const saved = read(storageKey + ":return");
+      if (!saved || saved.route !== startRoute()) return;
+      store(storageKey + ":return", null);
+      const fields = draftFields();
+      for (const entry of saved.drafts ?? []) {
+        const field = fields[entry.index];
+        if (!field || field.name !== entry.name) continue;
+        if (typeof entry.checked === "boolean" && ["radio", "checkbox"].includes(field.type)) field.checked = entry.checked;
+        else if (typeof entry.value === "string" && !["radio", "checkbox"].includes(field.type)) field.value = entry.value;
+        field.dispatchEvent(new Event("change", {bubbles: true}));
+      }
+    }
+
+    function startRoute() {
+      return safeReturn(location.pathname + location.search + location.hash);
+    }
+
+    function emit(state, reason) {
+      root.dataset.cabinetTourState = state;
+      window.dispatchEvent(new CustomEvent(state === "settled" ? "cabinet-tour-finished" : "cabinet-tour-started",
+        {detail: {reason}}));
+    }
+
+    async function record(action) {
+      const data = new URLSearchParams({action, csrf_token: dialog.querySelector('[name="csrf_token"]').value});
+      const request = new AbortController();
+      const deadline = window.setTimeout(() => request.abort(), 5000);
+      try {
+        const response = await fetch(dialog.dataset.tourStateUrl, {
+          method: "POST", body: data, credentials: "same-origin", redirect: "error", signal: request.signal,
+        });
+        if (!response.ok) throw new Error("Tour state unavailable");
+        return await response.json();
+      } finally { window.clearTimeout(deadline); }
+    }
+
+    function visible(element) {
+      return element && element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible";
+    }
+
+    function anchor(name) {
+      return [...document.querySelectorAll(`[data-tour-anchor="${name}"]`)].find(visible);
+    }
+
+    function findTarget(name) {
+      if (name === "catalog-area") {
+        return anchor(name) ?? document.querySelector(".smart-catalog-search") ?? document.querySelector("#main .page-heading");
+      }
+      const target = anchor(name);
+      if (target) return target;
+      if (name === "home") return document.querySelector(".mobile-brand");
+      for (const fallback of document.querySelectorAll(`[data-tour-fallback="${name}"]`)) {
+        fallback.hidden = false;
+        if (visible(fallback)) {
+          shownFallbacks.push(fallback);
+          return fallback;
+        }
+        fallback.hidden = true;
+      }
+      return null;
+    }
+
+    function restorePage() {
+      if (originalHref !== null && activeAction) activeAction.setAttribute("href", originalHref);
+      for (const [element, previous] of descriptions) {
+        if (previous === null) element.removeAttribute("aria-describedby");
+        else element.setAttribute("aria-describedby", previous);
+      }
+      descriptions = [];
+      activeAction = null;
+      originalHref = null;
+      for (const element of inert.splice(0)) element.inert = false;
+      for (const fallback of shownFallbacks.splice(0)) fallback.hidden = true;
+    }
+
+    function isolate(elements) {
+      const keep = [dialog, ...elements.filter(Boolean)];
+      function walk(parent) {
+        for (const child of parent.children) {
+          if (keep.includes(child) || child.inert || /^(SCRIPT|STYLE|TEMPLATE)$/.test(child.tagName)) continue;
+          if (keep.some((item) => child.contains(item))) walk(child);
+          else { child.inert = true; inert.push(child); }
+        }
+      }
+      walk(body);
+    }
+
+    function describe(element) {
+      if (!element) return;
+      const previous = element.getAttribute("aria-describedby");
+      descriptions.push([element, previous]);
+      element.setAttribute("aria-describedby", [previous, description.id].filter(Boolean).join(" "));
+    }
+
+    function stepContent() {
+      const {step, revealed, app} = progress;
+      const kind = app === "wireguard" ? "WireGuard" : "Happ";
+      if (step === "welcome") return ["home", say("Обзор кабинета", "Cabinet guide"),
+        say("Перейдите к устройствам, чтобы начать обзор.", "Open Devices to start the guide."), true];
+      if (step === "devices") return ["add", say("Попробуйте на примере", "Try an example"),
+        say("Нажмите «Добавить устройство», чтобы открыть учебный пример.", "Select Add device to open a training example."), true];
+      if (step === "choose") return ["app-choice", say("Выбор приложения", "App choice"),
+        say("Выберите Happ или WireGuard.", "Choose Happ or WireGuard.")];
+      if (step === "name") return ["sample-open", say("Имя устройства", "Device name"),
+        say("Имя уже заполнено. Нажмите «Посмотреть профиль».", "The example has a name. Select View profile."), true];
+      if (step === "profile") return revealed
+        ? ["settings-tab", say("Настройки", "Settings"), say("Откройте вкладку «Настройки».", "Open the Settings tab."), true]
+        : ["profile-action", say(`Профиль ${kind}`, `${kind} profile`),
+          say("Можно нажать кнопку профиля, чтобы посмотреть пояснение.", "Select the profile action to see what it does."), true, say("Где настройки?", "Where are settings?")];
+      if (step === "settings") return revealed
+        ? ["sites", say("Сайты через VPN", "Sites through VPN"), say("Откройте список сайтов.", "Open the site list."), true]
+        : ["device-settings", say("Настройки устройства", "Device settings"),
+          say("На этой вкладке находятся имя и параметры устройства.", "This tab shows the device name and settings."), false, say("Где список сайтов?", "Where is the site list?")];
+      if (step === "catalog") return revealed
+        ? ["account", say("Аккаунт", "Account"), say("Нажмите на аватар вверху.", "Select the avatar at the top."), true]
+        : ["catalog-area", say("Сайты через VPN", "Sites through VPN"),
+          say("В списке можно найти сервис или домен, который открывается через «Умный VPN».", "The site list lets you look up services and domains that use Smart VPN."), false, say("Где аккаунт?", "Where is my account?")];
+      return ["account-info", say("Обзор пройден", "Guide complete"),
+        say("Обзор можно повторить из аккаунта.", "You can replay this guide from your account."), false, say("Завершить обзор", "Finish guide")];
+    }
+
+    function position() {
+      frame = 0;
+      if (!dialog.open) return;
+      const viewport = dialog.getBoundingClientRect();
+      const rect = observed?.getBoundingClientRect();
+      const edge = 12;
+      const gap = 13;
+      const clip = (value, min, max) => Math.max(min, Math.min(value, max));
+      card.style.maxHeight = "";
+      const width = card.offsetWidth;
+      const height = card.offsetHeight;
+      let x = (viewport.width - width) / 2;
+      let y = (viewport.height - height) / 2;
+      let arrow = null;
+      const targetVisible = rect && rect.right > 0 && rect.bottom > 0
+        && rect.left < viewport.width && rect.top < viewport.height;
+      if (targetVisible) {
+        const left = clip(rect.left - 4, 2, viewport.width - 2);
+        const right = clip(rect.right + 4, 2, viewport.width - 2);
+        const top = clip(rect.top - 4, 2, viewport.height - 2);
+        const bottom = clip(rect.bottom + 4, 2, viewport.height - 2);
+        Object.assign(ring.style, {left: left + "px", top: top + "px", width: right - left + "px", height: bottom - top + "px"});
+        const centerX = (left + right) / 2;
+        const centerY = (top + bottom) / 2;
+        x = clip(centerX - width / 2, edge, viewport.width - width - edge);
+        const arrowX = clip(centerX, x + 12, x + width - 12);
+        const below = viewport.height - bottom - gap - edge;
+        const above = top - gap - edge;
+        if (Math.max(above, below) >= height || Math.max(left, viewport.width - right) < width + gap + edge) {
+          const useBelow = below >= above;
+          card.style.maxHeight = Math.max(50, useBelow ? below : above) + "px";
+          y = useBelow ? bottom + gap : top - gap - card.offsetHeight;
+          arrow = [arrowX, useBelow ? y : y + card.offsetHeight, useBelow ? 45 : 225];
+        } else {
+          const useRight = viewport.width - right >= left;
+          x = useRight ? right + gap : left - gap - width;
+          y = clip(centerY - height / 2, edge, viewport.height - height - edge);
+          arrow = [useRight ? x : x + width, clip(centerY, y + 12, y + height - 12), useRight ? -45 : 135];
+        }
+      }
+      ring.hidden = !targetVisible;
+      dialog.classList.toggle("is-unanchored", !targetVisible);
+      card.style.left = x + "px";
+      card.style.top = y + "px";
+      pointer.hidden = !arrow;
+      if (arrow) {
+        pointer.style.left = arrow[0] + "px";
+        pointer.style.top = arrow[1] + "px";
+        pointer.style.setProperty("--tour-pointer-angle", arrow[2] + "deg");
+      }
+    }
+
+    function schedulePosition() {
+      if (!frame && dialog.open) frame = requestAnimationFrame(position);
+    }
+
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedulePosition) : null;
+
+    function observe(element) {
+      if (observed) observer?.unobserve(observed);
+      observed = element;
+      if (element) observer?.observe(element);
+    }
+
+    function showStep(focus = true) {
+      restorePage();
+      const [name, text, help, isAction, nextLabel] = stepContent();
+      const target = findTarget(name);
+      const region = name === "profile-action" ? target?.closest("details") : target;
+      if (isAction) activeAction = target;
+      if (progress.step === "devices" && target) {
+        originalHref = target.getAttribute("href");
+        target.href = sample("choose");
+      }
+      if (progress.step === "choose") {
+        for (const option of target?.querySelectorAll("[data-tour-app]") ?? []) describe(option);
+      } else describe(activeAction);
+      title.textContent = text;
+      description.textContent = help;
+      feedback.textContent = "";
+      count.textContent = progress.step === "welcome" ? ""
+        : say(`Шаг ${steps.indexOf(progress.step) + 1} из ${steps.length}`, `Step ${steps.indexOf(progress.step) + 1} of ${steps.length}`);
+      back.hidden = progress.step === "devices";
+      back.textContent = progress.step === "welcome" ? say("Остаться здесь", "Stay here") : say("Назад", "Back");
+      next.hidden = !nextLabel;
+      next.textContent = nextLabel ?? "";
+      isolate([region, document.querySelector("[data-example-exit]")]);
+      if (!dialog.open) dialog.show();
+      observe(region);
+      if (target) {
+        const rect = target.getBoundingClientRect();
+        if (rect.top < 16 || rect.bottom > innerHeight - 16) target.scrollIntoView({block: "center", behavior: "instant"});
+      }
+      position();
+      if (focus) title.focus({preventScroll: true});
+    }
+
+    function save() {
+      store(storageKey, progress);
+    }
+
+    function setStep(step, navigate) {
+      if (!progress) return;
+      progress.step = step;
+      progress.revealed = false;
+      save();
+      if (navigate) location.assign(navigate);
+      else showStep();
+    }
+
+    function resume(saved) {
+      if (!saved || !["welcome", ...steps].includes(saved.step)) return false;
+      if (safeReturn(saved.origin) !== saved.origin) saved.origin = home;
+      const screen = currentExample();
+      const catalog = screen === "catalog" || catalogPaths.includes(location.pathname);
+      let step;
+      if (catalog) step = saved.step === "account" ? "account" : "catalog";
+      else if (screen) {
+        step = screen === "choose" ? "choose" : screen.endsWith("-name") ? "name" : screen.endsWith("-settings") ? "settings" : "profile";
+        if (screen !== "choose") saved.app = screen.startsWith("wireguard") ? "wireguard" : "happ";
+      } else if (location.pathname === home) step = "devices";
+      else if (startRoute() === saved.origin || saved.step === "welcome") step = "welcome";
+      else return false;
+      if (step !== saved.step) saved.revealed = false;
+      if (step === "catalog" && saved.revealed && !mobile.matches) step = "account";
+      saved.step = step;
+      if (saved.app !== "wireguard") saved.app = "happ";
+      progress = saved;
+      if (step === "account" && mobile.matches) {
+        const menu = document.querySelector(".mobile-account");
+        if (menu) menu.open = true;
+      }
+      emit("active", "resume");
+      save();
+      showStep();
+      return true;
+    }
+
+    function start() {
+      const origin = currentExample() ? home : startRoute() ?? home;
+      progress = {step: location.pathname === home ? "devices" : "welcome", origin, drafts: draftSnapshot(), app: "happ"};
+      save();
+      emit("active", "start");
+      showStep();
+    }
+
+    async function finish(reason) {
+      if (!progress || busy) return;
+      if (navigator.onLine === false) {
+        feedback.textContent = say("Подключитесь к интернету и попробуйте снова.", "Connect to the internet and try again.");
+        schedulePosition();
+        return;
+      }
+      busy = true;
+      try {
+        await record(reason);
+      } catch {
+        feedback.textContent = say("Не удалось сохранить результат. Попробуйте ещё раз.", "Could not save your progress. Try again.");
+        schedulePosition();
+        return;
+      } finally { busy = false; }
+      const {origin, drafts} = progress;
+      progress = null;
+      save();
+      restorePage();
+      observe(null);
+      dialog.close();
+      emit("settled", reason);
+      if (navigator.onLine !== false && startRoute() !== origin) {
+        store(storageKey + ":return", {route: origin, drafts});
+        location.replace(safeReturn(origin) ?? home);
+      } else (visible(trigger) ? trigger : document.getElementById("main"))?.focus({preventScroll: true});
+    }
+
+    function goBack() {
+      const {step, app, revealed} = progress;
+      if (step === "welcome") { finish("skip"); return; }
+      if (revealed) {
+        progress.revealed = false;
+        save();
+        showStep();
+        return;
+      }
+      const origins = {
+        choose: ["devices", home], name: ["choose", sample("choose")], profile: ["name", sample(app + "-name")],
+        settings: ["profile", sample(app)], catalog: ["settings", sample(app + "-settings")], account: ["catalog", null],
+      };
+      if (origins[step]) setStep(...origins[step]);
+    }
+
+    document.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element)) return;
+      const launch = event.target.closest("[data-tour-start]");
+      if (launch && !progress && !busy) {
+        trigger = launch;
+        const menu = launch.closest(".mobile-account");
+        if (menu) menu.open = false;
+        start();
+        return;
+      }
+      if (!progress || event.defaultPrevented) return;
+      if (event.target.closest("[data-example-exit]")) {
+        event.preventDefault();
+        finish("skip");
+        return;
+      }
+      if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (progress.step === "choose") {
+        const app = event.target.closest("[data-tour-app]")?.dataset.tourApp;
+        if (app === "happ" || app === "wireguard") {
+          progress.app = app;
+          progress.step = "name";
+          save();
+        }
+        return;
+      }
+      if (!activeAction?.contains(event.target)) return;
+      const {step, revealed} = progress;
+      if (step === "catalog" && revealed) {
+        window.setTimeout(() => setStep("account"), 0);
+        return;
+      }
+      const following = {welcome: "devices", devices: "choose", name: "profile", profile: "settings", settings: "catalog"};
+      if (following[step] && (revealed || !["profile", "settings"].includes(step))) {
+        progress.step = following[step];
+        progress.revealed = false;
+        save();
+      }
+    }, true);
+
+    close.addEventListener("click", () => finish("skip"));
+    back.addEventListener("click", goBack);
+    next.addEventListener("click", () => {
+      if (progress.step === "account") finish("complete");
+      else if (progress.step === "catalog" && !mobile.matches) setStep("account");
+      else {
+        progress.revealed = true;
+        save();
+        showStep();
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (!progress || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        finish("skip");
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = [
+        activeAction, ...observed?.querySelectorAll("[data-tour-app], input[type=search]") ?? [],
+        document.querySelector("[data-example-exit]"), close, back, next,
+      ].filter(visible);
+      if (!items.length) return;
+      const index = items.indexOf(document.activeElement);
+      const nextIndex = event.shiftKey ? (index <= 0 ? items.length - 1 : index - 1) : (index + 1) % items.length;
+      event.preventDefault();
+      items[nextIndex].focus({preventScroll: true});
+    });
+    window.addEventListener("scroll", schedulePosition, {capture: true, passive: true});
+    window.addEventListener("resize", schedulePosition);
+    window.visualViewport?.addEventListener("resize", schedulePosition);
+    mobile.addEventListener("change", () => {
+      if (progress?.step === "catalog" && progress.revealed && !mobile.matches) setStep("account");
+      else if (progress) showStep(false);
+    });
+    window.addEventListener("pagehide", restorePage);
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      restoreDraft();
+      if (!resume(read(storageKey))) {
+        progress = null;
+        restorePage();
+        observe(null);
+        dialog.close();
+        emit("settled", "resume-ended");
+      }
+    });
+    for (const button of document.querySelectorAll("[data-tour-start]")) button.hidden = false;
+
+    async function initialize() {
+      restoreDraft();
+      if (resume(read(storageKey))) return;
+      store(storageKey, null);
+      if (dialog.dataset.tourFirstVisit !== "true" || currentExample()) {
+        emit("settled", "seen");
+        return;
+      }
+      busy = true;
+      emit("pending", "claim");
+      try {
+        if ((await record("claim")).start === true) start();
+        else emit("settled", "claimed-elsewhere");
+      } catch {
+        emit("settled", "unavailable");
+      } finally { busy = false; }
+    }
+    initialize();
+  } else if (dialog) {
+    document.documentElement.dataset.cabinetTourState = "settled";
+    window.dispatchEvent(new CustomEvent("cabinet-tour-finished", {detail: {reason: "unavailable"}}));
+  }
+}

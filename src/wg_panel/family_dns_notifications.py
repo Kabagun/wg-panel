@@ -1,5 +1,7 @@
-"""Administrator notifications for explicit user DNS-exception proposals."""
+"""Administrator notifications for user DNS and Smart VPN proposals."""
 from .core import DOMAIN
+from .i18n import t
+from .smart_vpn_catalog import default_category
 from .telegram import send_telegram_sync, submit_background
 
 
@@ -7,10 +9,15 @@ def notify_request(record, *, kind='dns'):
     """Queue at most one initial notification per newly created proposal."""
     if kind not in {'dns', 'smart'}:
         raise ValueError('Invalid proposal kind')
+    category_line = ''
+    if kind == 'smart':
+        category = record.get('category') or default_category(record['domain'])
+        category_line = f"Категория: {t('smart_category_' + category, 'ru')}\n"
     text = (
         ('🧠 Заявка в Умный VPN\n\n' if kind == 'smart'
          else '🛡️ Заявка на разблокировку сайта\n\n') +
         f"Пользователь: {record['username']}\nСайт: {record['domain']}\n"
+        f"{category_line}"
         f"Комментарий: {record['reason'] or 'Не указан'}\n\n" +
         ('Одобрение добавит домен в общий список Умного VPN. Семейный DNS не изменится.'
          if kind == 'smart' else

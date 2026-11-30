@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 import test_routes
+from test_dashboard import DashboardHTML
 from test_routes import csrf_session, user_record
 
 from wg_panel import app, connection_config, core, traffic, wireguard
@@ -68,7 +69,7 @@ def test_public_key_derivation_uses_stdin_and_returns_only_public_key(monkeypatc
 
 @pytest.mark.parametrize("safe", [False, True])
 @pytest.mark.family_archive
-def test_device_summary_and_cards_follow_downloaded_dns_and_addresses(runtime, safe):
+def test_device_settings_follow_downloaded_dns_and_addresses(runtime, safe):
     _data, clients = runtime
     core.save_users({"alice": user_record()})
     (clients / "alice-phone.conf").write_text(
@@ -84,13 +85,11 @@ def test_device_summary_and_cards_follow_downloaded_dns_and_addresses(runtime, s
     client = app.test_client()
     csrf_session(client, "alice")
     download = client.get("/device/alice-phone/download").get_data(as_text=True)
-    page = client.get("/device/alice-phone").get_data(as_text=True)
+    page = client.get("/device/alice-phone?section=settings").get_data(as_text=True)
     summary = re.search(r'<section class="panel config-summary".*?</section>', page, re.DOTALL)[0]
-    card = client.get("/dashboard").get_data(as_text=True)
     dns = "1.1.1.3, 1.0.0.3" if safe else "1.1.1.1, 8.8.8.8"
     assert f"DNS = {dns}" in download
-    assert dns in summary and dns in card
-    assert "10.8.0.7/32" in summary and "10.8.0.7/32" in card
+    assert dns in summary and "10.8.0.7/32" in summary
     assert "0.0.0.0/0, ::/0" in summary
     public_summary = summary.split('<details class="config-file">')[0]
     assert "private-secret" not in public_summary and "shared-secret" not in public_summary
@@ -99,7 +98,7 @@ def test_device_summary_and_cards_follow_downloaded_dns_and_addresses(runtime, s
 
 @pytest.mark.parametrize("lang", ["en", "ru"])
 @pytest.mark.parametrize("qr_available", [True, False])
-def test_connection_columns_preserve_device_qr_download_and_copy(
+def test_setup_and_settings_preserve_device_installer_qr_download_and_copy(
     runtime, monkeypatch, lang, qr_available,
 ):
     _data, clients = runtime
@@ -129,38 +128,56 @@ def test_connection_columns_preserve_device_qr_download_and_copy(
         return SimpleNamespace(returncode=0 if qr_available else 1, stdout=qr_svg)
 
     monkeypatch.setattr(wireguard.subprocess, "run", encode)
-    response = client.get(f"/device/{name}", headers={"Accept-Language": lang})
+    response = client.get(f"/device/{name}?platform=windows", headers={"Accept-Language": lang})
     assert response.status_code == 200
     page = response.get_data(as_text=True)
     assert qr_inputs == [config.encode()]
     assert re.findall(r"<h1>(.*?)</h1>", page) == ["office &lt;laptop&gt;"]
     assert "My laptop" not in page
-    assert page.index('class="connection-qr"') < page.index('class="connection-instructions"')
-    assert page.index('class="connection-instructions"') < page.index('class="kill-switch-notice"')
-    assert t("ui_qr_title", lang) in page
-    assert t("ui_configuration_title", lang) in page
-    assert t("kill_switch_notice_title", lang) in page
-    assert 'aria-labelledby="connection-title"' in page
+    document = DashboardHTML(page)
+    installer, profile = document.with_class("setup-step")
+    assert t("guide_install", lang).format(app="WireGuard") in installer["text"]
+    installer_link, = [node for node in document.with_class("device-app-download")
+                       if all(parent["tag"] != "template" for parent in node["ancestors"])]
+    assert installer_link in document.within(installer)
+    assert installer_link["attrs"]["href"] == "https://download.wireguard.com/windows-client/wireguard-installer.exe"
+    assert t("wg_import_profile", lang) in profile["text"] and t("ui_config_import_hint", lang) in profile["text"]
+    guide, = document.with_class("phone-setup-guide")
+    assert "open" not in guide["attrs"]
+    assert document.nodes.index(guide) > document.nodes.index(document.with_class("device-scan")[0])
+    assert [node["text"] for node in document.within(guide) if node["tag"] == "li"] == [
+        t("phone_setup_install", lang).format(app="WireGuard"),
+        t("phone_setup_wg_import", lang),
+        t("phone_setup_wg_connect", lang),
+    ]
+    profile_link, = [node for node in document.within(profile)
+                     if node["attrs"].get("href") == f"/device/{name}/download"]
+    assert profile_link["text"] == t("wg_profile_download", lang)
+    qr_help, = document.with_class("device-scan")
+    assert qr_help["tag"] == "figure" and not any(p["tag"] == "details" for p in qr_help["ancestors"])
+    assert t("device_scan_title", lang) in qr_help["text"]
+    tabs, = document.with_class("device-tabs")
+    connect_tab, settings_tab = [node for node in document.within(tabs) if node["tag"] == "a"]
+    assert connect_tab["attrs"]["aria-current"] == "page" and "aria-current" not in settings_tab["attrs"]
+    assert not document.with_class("config-summary") and "data-delete-open" not in page
     if qr_available:
         qr_data = "data:image/svg+xml;base64," + base64.b64encode(qr_svg).decode()
         assert f'src="{qr_data}"' in page
         assert f'alt="{t("ui_qr_alt", lang)}"' in page
-        assert 'class="qr-unavailable"' not in page
     else:
-        assert 'class="qr-unavailable"' in page
-        assert t("ui_qr_missing", lang) in page
+        assert t("ui_qr_missing", lang) in qr_help["text"]
 
-    actions = re.search(r'<div class="connection-actions">(.*?)</div>', page, re.DOTALL)[1]
-    assert f'href="/device/{name}/download" class="button primary"' in actions
-    assert actions.index('class="button primary"') < actions.index('class="button secondary"')
-    target, = re.findall(r'data-copy-target="([^"]+)"', actions)
+    settings = client.get(settings_tab["attrs"]["href"], headers={"Accept-Language": lang}).get_data(as_text=True)
+    assert t("kill_switch_notice_title", lang) in settings
+    assert "data-delete-open" in settings and "data-device-rename" in settings
+    target, = re.findall(r'data-copy-target="([^"]+)"', settings)
     copied_config, = re.findall(
-        rf'<pre id="{re.escape(target)}"[^>]*><code>(.*?)</code></pre>', page, re.DOTALL,
+        rf'<pre id="{re.escape(target)}"[^>]*><code>(.*?)</code></pre>', settings, re.DOTALL,
     )
     assert unescape(copied_config) == config
-    assert f'data-copy-success="{t("ui_copied", lang)}"' in actions
-    assert f'data-copy-error="{t("ui_copy_error", lang)}"' in actions
-    assert 'data-copy-status role="status" aria-live="polite"' in page
+    assert f'data-copy-success="{t("ui_copied", lang)}"' in settings
+    assert f'data-copy-error="{t("ui_copy_error", lang)}"' in settings
+    assert 'data-copy-status role="status" aria-live="polite"' in settings
     assert attachment.status_code == 200
     assert attachment.mimetype == "application/octet-stream"
     assert "attachment;" in attachment.headers["Content-Disposition"]

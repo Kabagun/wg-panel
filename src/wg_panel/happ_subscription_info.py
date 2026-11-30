@@ -53,10 +53,22 @@ def profile_caption(mode):
     return _profile(mode)[1]
 
 
-def subscription_title(mode, *, comparison=False):
+def subscription_title(mode, *, comparison=False, device_name=None):
     """Return a Unicode title within Happ's 25-character limit; callers encode it."""
     if type(comparison) is not bool or not isinstance(mode, str):
         raise ValueError(_ERROR)
+    if device_name is not None:
+        if mode != 'bundle':
+            _profile(mode)
+        if not isinstance(device_name, str) or not device_name.strip():
+            raise ValueError(_ERROR)
+        suffix = ' · ' + ('🧪 DNS' if comparison else 'VPN') if mode == 'bundle' else (
+            ' · ' + _TITLE_LABELS[mode])
+        label = device_name.strip()
+        available = 25 - len(suffix)
+        if len(label) > available:
+            label = label[:available - 1].rstrip() + '…'
+        return label + suffix
     if mode == 'bundle':
         return 'Kabagun VPN · 🧪 DNS' if comparison else '🛡️ Kabagun VPN'
     _profile(mode)

@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% set ru = lang == 'ru' %}
+{% set client = 'wireguard' if screen.startswith('wireguard') else 'happ' %}
+{% set happ = client == 'happ' %}
+{% set app = 'Happ' if happ else 'WireGuard' %}
+{% set sample_name = 'my-phone' %}
+{% block content %}
+<section class="cabinet-example" data-example-workspace data-example-screen="{{ screen }}">
+  <div class="cabinet-example-bar">
+    <span class="count-badge">{{ 'Учебный пример' if ru else 'Training example' }}</span>
+    <a class="back-link" href="{{ url_for('dashboard') }}" data-example-exit>
+      {{ icon('back', 17) }}{{ 'Выйти из примера' if ru else 'Exit example' }}
+    </a>
+  </div>
+  <div data-tour-inline-slot></div>
+  {% if screen == 'choose' %}
+  <header class="page-heading"><h1>{{ 'Выберите приложение' if ru else 'Choose an app' }}</h1></header>
+  <nav class="cabinet-example-apps" data-tour-anchor="app-choice" aria-label="{{ tr('happ_client_choice') }}">
+    {% for kind, name, glyph in (('happ', 'Happ', 'globe'), ('wireguard', 'WireGuard', 'shield')) %}
+    <a class="cabinet-example-app" href="{{ url_for('tour_example', screen=kind ~ '-name') }}" data-tour-app="{{ kind }}">
+      <span class="device-icon">{{ icon(glyph, 22) }}</span>
+      <span><strong>{{ name }}</strong><small>{{ tr('picker_' ~ kind ~ '_outcome') }}</small></span>
+      {{ icon('chevron', 17) }}
+    </a>
+    {% endfor %}
+  </nav>
+  {% elif screen.endswith('-name') %}
+  <header class="page-heading"><h1>{{ tr('ui_device_name') }}</h1></header>
+  <section class="panel cabinet-example-name" data-tour-anchor="sample-name-area" aria-label="{{ app }}">
+    <div class="device-heading"><span class="device-icon">{{ icon('globe' if happ else 'shield', 22) }}</span><h2>{{ app }}</h2></div>
+    <dl><dt>{{ tr('ui_device_name') }}</dt><dd><code>{{ sample_name }}</code></dd></dl>
+    <a class="button primary" href="{{ url_for('tour_example', screen=client) }}" data-tour-anchor="sample-open">
+      {{ 'Посмотреть профиль' if ru else 'View profile' }}{{ icon('arrow', 18) }}
+    </a>
+  </section>
+  {% elif screen == 'catalog' %}
+  <header class="page-heading"><h1>{{ 'Сайты через VPN' if ru else 'Sites through VPN' }}</h1></header>
+  <section class="panel" data-tour-anchor="catalog-area">
+    <h2>{{ 'Общий список' if ru else 'Shared list' }}</h2>
+    <p>{{ 'Если в вашем кабинете доступен общий список, здесь можно найти сервис или домен.' if ru else 'When the shared list is available, this page lets you find a service or domain.' }}</p>
+  </section>
+  {% else %}
+  {% set settings = screen.endswith('-settings') %}
+  <header class="device-heading cabinet-example-device">
+    <span class="device-icon">{{ icon('phone', 24) }}</span>
+    <div><p>{{ app }}</p><h1>{{ sample_name }}</h1></div>
+  </header>
+  <nav class="cabinet-example-tabs" aria-label="{{ tr('device_sections') }}">
+    <a href="{{ url_for('tour_example', screen=client) }}"{% if not settings %} aria-current="page"{% endif %}>{{ tr('device_tab_connect') }}</a>
+    <a href="{{ url_for('tour_example', screen=client ~ '-settings') }}" data-tour-anchor="settings-tab"{% if settings %} aria-current="page"{% endif %}>{{ tr('device_tab_settings') }}</a>
+  </nav>
+  {% if settings %}
+  <section class="panel cabinet-example-name" data-tour-anchor="device-settings" aria-label="{{ tr('device_tab_settings') }}">
+    <dl><dt>{{ tr('ui_device_name') }}</dt><dd>{{ sample_name }}</dd></dl>
+    <p>{{ ('На карточке своего устройства можно обновить ссылку на подписку.' if ru else 'Your device page lets you renew its subscription link.') if happ else
+           ('На карточке своего устройства можно посмотреть параметры профиля.' if ru else 'Your device page shows the profile settings.') }}</p>
+  </section>
+  <a class="button secondary" href="{{ url_for('tour_example', screen='catalog') }}" data-tour-fallback="sites" hidden>
+    {{ icon('globe', 18) }}{{ 'Сайты через VPN' if ru else 'Sites through VPN' }}
+  </a>
+  {% else %}
+  <section class="panel cabinet-example-profile" data-tour-anchor="profile-area">
+    <h2>{{ tr('guide_install').format(app=app) }}</h2>
+    <p>{{ 'На своей карточке вы найдёте установщик для вашего устройства.' if ru else 'Your device page shows the installer for your platform.' }}</p>
+    <h2>{{ tr('device_add_profile' if happ else 'wg_import_profile') }}</h2>
+    <details>
+      <summary class="button primary" data-tour-anchor="profile-action">
+        {{ icon('plus' if happ else 'down', 18) }}{{ tr('happ_open_app' if happ else 'wg_profile_download') }}
+      </summary>
+      <p>{{ ('В рабочем кабинете Happ откроется и предложит добавить подписку с режимами VPN.' if ru else 'In your cabinet, Happ opens and offers to add the subscription with its VPN modes.') if happ else
+             ('В рабочем кабинете скачивается файл .conf. Импортируйте его в WireGuard, чтобы добавить подключение.' if ru else 'Your cabinet downloads a .conf file that you import into WireGuard.') }}</p>
+    </details>
+  </section>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

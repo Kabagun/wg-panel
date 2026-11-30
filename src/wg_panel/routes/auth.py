@@ -1,3 +1,4 @@
+import html
 import secrets
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -5,7 +6,17 @@ from types import SimpleNamespace
 from flask import flash, redirect, request, session, url_for
 
 from ..client_context import build_registration_notification
-from ..core import DOMAIN, _hash, _lang, _now, app, load_users, mutate_users, verify_password
+from ..core import (
+    DOMAIN,
+    TG_CHAT_ID,
+    _hash,
+    _lang,
+    _now,
+    app,
+    load_users,
+    mutate_users,
+    verify_password,
+)
 from ..i18n import t
 from ..payments import normalize_telegram_username
 from ..security import (
@@ -16,7 +27,14 @@ from ..security import (
     public_rate_limiter,
     rate_limited_response,
 )
-from ..telegram import send_telegram, send_telegram_sync, submit_background
+from ..telegram import (
+    edit_tg_message,
+    registration_message_lock,
+    send_registration_message,
+    send_telegram,
+    submit_background,
+    submit_registration_detail,
+)
 from ..ui import forgot_page, login_page, register_page, reset_page
 
 
@@ -93,8 +111,8 @@ def _registration_notification(username, telegram_username, registered_at, remot
         headers={},
         user_agent=SimpleNamespace(string=user_agent),
     )
-    text = build_registration_notification(username, registered_at, snapshot)
-    text += f"\n✈️ Telegram: `@{telegram_username}`"
+    contact = f"\n✈️ Telegram: `@{telegram_username}`"
+    text = build_registration_notification(username, registered_at, snapshot, cached_only=True) + contact
     buttons = [
         [
             {"text": "✅ Approve 3 devices", "callback_data": f"approve:{token}:3"},
@@ -106,7 +124,28 @@ def _registration_notification(username, telegram_username, registered_at, remot
         ],
         [{"text": f"✈️ Написать @{telegram_username}", "url": f"https://t.me/{telegram_username}"}],
     ]
-    send_telegram_sync(text, False, "Markdown", buttons)
+    def pending():
+        user = load_users().get(username, {})
+        return (not user.get("approved") and not user.get("revoking")
+                and secrets.compare_digest(user.get("approval_token", ""), token))
+
+    if not pending():
+        return
+    message_id = send_registration_message(text, buttons)
+    if message_id is None:
+        return
+
+    def enrich():
+        if not pending():
+            return
+        updated = build_registration_notification(username, registered_at, snapshot) + contact
+        if updated == text:
+            return
+        with registration_message_lock(message_id):
+            if pending():
+                edit_tg_message(TG_CHAT_ID, message_id, updated, buttons=buttons)
+
+    submit_registration_detail(enrich)
 
 
 @app.route("/register", methods=["GET", "POST"])
@@ -218,19 +257,25 @@ def forgot():
         def create_reset(users):
             user = users.get(username)
             if not user or user.get("role") == "admin":
-                return False
+                return None
             user["reset_token"] = token
             user["reset_token_expiry"] = expiry
-            return True
+            return normalize_telegram_username(user.get("telegram_username"))
 
-        if mutate_users(create_reset):
+        contact = mutate_users(create_reset)
+        if contact is not None:
             reset_url = f"https://{DOMAIN}/reset/{token}"
+            identity = f"👤 Username: <code>{html.escape(username)}</code>"
+            if contact:
+                mention = f'<a href="https://t.me/{contact}">@{contact}</a>'
+                identity = f"👤 Username: {mention}" if contact == username else f"{identity}\n✈️ Telegram: {mention}"
             send_telegram(
-                "🔑 *Password reset request*\n\n"
-                f"👤 Username: `{username}`\n"
+                "🔑 <b>Password reset request</b>\n\n"
+                f"{identity}\n"
                 f"🕐 Requested: {_now()}\n"
                 "⏰ Expires in: 1 hour\n\n"
-                f"Forward this link to the user:\n{reset_url}"
+                f"Forward this link to the user:\n{html.escape(reset_url)}",
+                parse_mode="HTML",
             )
         flash(
             "If that username exists, the admin has been notified via Telegram and will send you a reset link.",

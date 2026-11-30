@@ -359,16 +359,18 @@ def test_registration_requires_telegram_and_defaults_payments_disabled(runtime, 
 
 def test_registration_notification_has_clickable_telegram_contact(monkeypatch):
     sent = []
-    monkeypatch.setattr(auth_routes, "build_registration_notification", lambda *_args: "registration")
+    monkeypatch.setattr(auth_routes, "build_registration_notification", lambda *_a, **_kw: "registration")
+    monkeypatch.setattr(auth_routes, "load_users", lambda: {"alice": {"approval_token": "approval-token"}})
+    monkeypatch.setattr(auth_routes, "submit_registration_detail", lambda job: False)
     monkeypatch.setattr(
         auth_routes,
-        "send_telegram_sync",
-        lambda *args: sent.append(args) or True,
+        "send_registration_message",
+        lambda *args: sent.append(args) or 42,
     )
     auth_routes._registration_notification(
         "alice", "working_user", "now", "8.8.8.8", "browser", "approval-token"
     )
-    buttons = sent[0][3]
+    buttons = sent[0][1]
     assert buttons[-1][0]["url"] == "https://t.me/working_user"
     assert buttons[0][0]["callback_data"] == "approve:approval-token:3"
 
@@ -388,6 +390,30 @@ def test_legacy_login_rehashes_password_and_stores_session_version(runtime):
     with client.session_transaction() as browser_session:
         assert browser_session["user"] == "alice"
         assert browser_session["session_version"] == 1
+
+
+@pytest.mark.parametrize("handle,expected", [
+    ("@SAMPLE_Login", "sample_login"), ("@Other_Contact", "other_contact"), ("", None), ("bad/name", None),
+])
+def test_reset_notice_links_only_the_stored_telegram_contact(runtime, monkeypatch, handle, expected):
+    monkeypatch.setattr(auth_routes, "public_rate_limiter", security.WindowRateLimiter())
+    user = user_record()
+    user["telegram_username"] = handle
+    core.save_users({"sample_login": user})
+    notices = []
+    monkeypatch.setattr(auth_routes, "send_telegram", lambda text, **kw: notices.append((text, kw)))
+    client = app.test_client()
+    response = client.post("/forgot", data={"u": "sample_login", "csrf_token": csrf_session(client)})
+    assert response.status_code == 302
+    (text, options), = notices
+    assert options["parse_mode"] == "HTML"
+    if expected:
+        assert f'<a href="https://t.me/{expected}">@{expected}</a>' in text
+    else:
+        assert "https://t.me/" not in text
+    if expected != "sample_login":
+        assert "<code>sample_login</code>" in text
+    assert core.load_users()["sample_login"]["reset_token"] in text
 
 
 def test_password_reset_revokes_existing_sessions(runtime):
@@ -484,7 +510,7 @@ def test_ui_refresh_loads_local_assets_and_accessible_auth_structure():
     body = client.get("/login").get_data(as_text=True)
 
     assert '<html lang="en">' in body
-    assert '<meta name="color-scheme" content="light">' in body
+    assert '<meta name="color-scheme" content="dark">' in body
     assert 'href="/static/panel.css"' in body
     assert 'src="/static/panel.js"' in body
     assert 'class="auth-card"' in body
@@ -552,7 +578,7 @@ def test_device_safe_internet_first_enable_locks_existing_config_download(runtim
     assert response.status_code == 302
     assert wireguard.get_device("alice-phone")["safe_internet"] is True
     assert account_policy.account_safe_internet_locked("alice")
-    enabled_page = client.get("/device/alice-phone").get_data(as_text=True)
+    enabled_page = client.get("/device/alice-phone?section=settings").get_data(as_text=True)
     policy_page = client.get("/dashboard").get_data(as_text=True)
     assert 'name="safe_internet" checked' in policy_page
     assert '<span class="tag tag-ok" role="status" aria-live="polite">Account locked</span>' in policy_page
@@ -701,7 +727,8 @@ def test_device_and_admin_action_forms_keep_csrf_and_post_contracts(runtime):
     device_body = owner.get("/device/alice-phone").get_data(as_text=True)
     assert 'name="safe_internet"' not in device_body
     _assert_form_has_csrf(owner.get('/dashboard').get_data(as_text=True), '/account/safe-internet')
-    assert 'href="/device/alice-phone/delete/confirm" data-delete-open' in device_body
+    settings = owner.get("/device/alice-phone?section=settings").get_data(as_text=True)
+    assert 'href="/device/alice-phone/delete/confirm" data-delete-open' in settings
     deletion_body = owner.get("/device/alice-phone/delete/confirm").get_data(as_text=True)
     _assert_form_has_csrf(deletion_body, "/device/alice-phone/delete")
     _assert_form_has_csrf(device_body, "/logout")
@@ -771,7 +798,7 @@ def test_user_controlled_device_and_config_are_autoescaped_without_jinja_evaluat
     csrf_session(client, "alice")
 
     dashboard = client.get("/dashboard").get_data(as_text=True)
-    detail = client.get("/device/alice-phone").get_data(as_text=True)
+    detail = client.get("/device/alice-phone?section=settings").get_data(as_text=True)
     assert "{{ 7 * 7 }}" in dashboard
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in dashboard
     assert "<script>alert(1)</script>" not in dashboard

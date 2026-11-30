@@ -1,0 +1,204 @@
+.request-workspace.smart-catalog-workspace {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.smart-catalog-workspace > #smart-request-history {
+  inline-size: 100%;
+}
+
+.smart-catalog-workspace .section-heading {
+  margin-bottom: 8px;
+}
+
+.smart-catalog-search {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px;
+}
+
+.smart-catalog-search .search-field {
+  inline-size: min(100%, 36rem);
+  max-inline-size: 100%;
+}
+
+.smart-catalog-search .search-field input[type="search"] {
+  min-block-size: 42px;
+  font-size: 16px;
+}
+
+.smart-catalog-search [data-search-status]:not(.sr-only) {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+
+.smart-catalog-group {
+  border-top: 1px solid var(--line);
+}
+
+.smart-catalog-group > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 11px;
+  min-height: 58px;
+  padding-block: 6px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+
+.smart-catalog-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-raised);
+  color: var(--blue);
+}
+
+.smart-catalog-mark img {
+  display: block;
+  object-fit: contain;
+}
+
+.smart-catalog-group-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.smart-catalog-group-category {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.smart-catalog-group > summary > svg,
+.smart-catalog-count {
+  color: var(--muted);
+}
+
+.smart-catalog-count {
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.smart-catalog-group[open] > summary > svg {
+  transform: rotate(90deg);
+}
+
+.smart-catalog-group ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 3px 18px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.smart-catalog-group li {
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+
+.smart-catalog-no-results {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding-block: 10px;
+}
+
+.smart-catalog-no-results .button {
+  min-height: 44px;
+  white-space: normal;
+}
+
+.smart-proposal-trigger {
+  min-height: 44px;
+}
+
+.smart-proposal-success:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.smart-proposal-panel {
+  scroll-margin-top: 12px;
+}
+
+.smart-proposal-dialog {
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 20px 65px #20263340;
+  overscroll-behavior: contain;
+}
+
+.smart-proposal-dialog::backdrop {
+  background: #20263365;
+}
+
+body:has(.smart-proposal-dialog[open]) {
+  overflow: hidden;
+}
+
+.smart-proposal-dialog .smart-proposal-panel {
+  border: none;
+}
+
+.smart-catalog-workspace .smart-request-form > :is(input:not([type=hidden]), select) {
+  min-height: 44px;
+  margin-bottom: 10px;
+  font-size: 16px;
+}
+
+.smart-catalog-workspace .smart-request-form > .field-help {
+  margin: 0 0 12px;
+}
+
+.smart-catalog-workspace .smart-request-form > .smart-request-approval {
+  margin: 9px 0 0;
+}
+
+.smart-request-form .smart-proposal-field-error {
+  margin: 0 0 12px;
+  color: #ad3444;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.smart-request-form .smart-proposal-form-error {
+  margin: 0 0 12px;
+}
+
+.smart-request-form [aria-invalid="true"] {
+  border-color: #ad3444;
+}
+
+.smart-request-form .form-actions > .button {
+  min-height: 44px;
+}
+
+.smart-request-category {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}

@@ -1,37 +1,72 @@
 {% extends 'base.html' %}
-{% from 'components.html' import flashes, pause_notice, deletion_badge with context %}
+{% from 'components.html' import flashes, pause_notice, deletion_badge, device_rename with context %}
+{% from 'device_setup.html' import device_tabs, app_installer, device_setup_assets, scan_profile with context %}
+{% block page_assets %}
+  {{ device_setup_assets('wireguard') }}
+  <link rel="stylesheet" href="{{ url_for('static', filename='wireguard-device.css') }}">
+{% endblock %}
 {% block content %}
-<div class="device-workspace">
+{% set section = 'settings' if request.args.get('section') == 'settings' or request.args.get('rename') == '1' else 'connect' %}
+{% set label = device_label(device) %}
+<div class="device-workspace wg-workspace" data-device-view data-device-section="{{ section }}">
   <a class="back-link" href="{{ url_for('dashboard') }}">{{ icon('back', 17) }}{{ tr('ui_back_devices') }}</a>
   <header class="device-heading">
-    <span class="device-heading-icon">{{ icon(device_icon(device.device), 29) }}</span>
-    <div><p class="eyebrow">WIREGUARD</p><h1>{{ device.device }}</h1>{% if device.deletion_protected %}{{ deletion_badge() }}{% endif %}</div>
+    <span class="device-heading-icon">{{ icon(device_icon(label), 29) }}</span>
+    <div class="device-heading-title">
+      <p class="eyebrow">WireGuard</p>
+      <h1>{{ label }}</h1>
+      {% if device.deletion_protected %}{{ deletion_badge() }}{% endif %}
+    </div>
   </header>
   {{ flashes() }}
   {% if owner_paused %}{{ pause_notice(owner_pause_pending) }}{% endif %}
-  <div class="connection-heading"><h2 id="connection-title">{{ tr('ui_saved_config' if owner_paused else 'ui_connect') }}</h2><p>{{ tr('ui_saved_config_hint' if owner_paused else 'ui_connection_methods') }}</p></div>
-  <section class="panel connection-card" aria-labelledby="connection-title">
-    <div class="connection-content">
-      <div class="connection-qr">
-        <h3 class="connection-column-title">{{ icon('qr', 24) }}{{ tr('ui_qr_title') }}</h3>
-        {% if qr %}<img src="{{ qr }}" alt="{{ tr('ui_qr_alt') }}" width="220" height="220">
-        {% else %}<div class="qr-unavailable">{{ icon('qr', 44) }}<p>{{ tr('ui_qr_missing') }}</p></div>{% endif %}
-        <p class="connection-qr-caption">{{ tr('ui_qr_scan_hint') }}</p>
-      </div>
-      <div class="connection-instructions">
-        <h3 class="connection-column-title">{{ icon('config', 24) }}{{ tr('ui_configuration_title') }}</h3>
-        <p>{{ tr('ui_config_import_hint') }}</p>
-        <div class="connection-actions">
-          <a href="{{ url_for('download_device', wg_name=wg_name) }}" class="button primary">{{ icon('down', 18) }}{{ tr('ui_download') }}</a>
-          <button type="button" class="button secondary" data-copy-target="conf-block" data-copy-success="{{ tr('ui_copied') }}" data-copy-error="{{ tr('ui_copy_error') }}">{{ icon('copy', 18) }}{{ tr('ui_copy') }}</button>
+  {{ device_tabs('wireguard', wg_name, section) }}
+  {% if section == 'connect' %}
+  <div class="device-setup-panel panel">
+    {% if not owner_paused %}{{ app_installer('wireguard', wg_name) }}{% endif %}
+    <section class="setup-step wg-profile-step" aria-labelledby="wg-import-title">
+      {% if not owner_paused %}<span class="setup-number" aria-hidden="true">2</span>{% endif %}
+      <div class="setup-step-body">
+        <h2 id="wg-import-title">{{ tr('ui_saved_config' if owner_paused else 'wg_import_profile') }}</h2>
+        <p>{{ tr('ui_saved_config_hint' if owner_paused else 'ui_config_import_hint') }}</p>
+        <div class="setup-actions">
+          <a class="button primary" href="{{ url_for('download_device', wg_name=wg_name) }}">{{ icon('down', 18) }}{{ tr('wg_profile_download') }}</a>
         </div>
-        <p class="copy-toast" data-copy-status role="status" aria-live="polite"></p>
-        <a class="install-link" href="https://www.wireguard.com/install/" target="_blank" rel="noopener">{{ tr('ui_learn') }} ↗</a>
       </div>
-      {% include 'kill_switch_help.html' %}
-    </div>
-  </section>
-  {% include 'connection_details.html' %}
-  {% if not current_paused %}<div class="device-footer"><p>{{ tr('ui_danger_hint') }}</p><a class="button danger-outline small" href="{{ url_for('confirm_device_deletion', wg_name=wg_name) }}" data-delete-open>{{ icon('trash', 16) }}{{ tr('ui_danger') }}</a></div>{% endif %}
+    </section>
+    {{ scan_profile('wireguard', qr) }}
+    {% if not owner_paused %}
+    <details class="phone-setup-guide">
+      <summary>{{ tr('phone_setup_steps') }}{{ icon('chevron', 14) }}</summary>
+      <ol>
+        <li>{{ tr('phone_setup_install').format(app='WireGuard') }}</li>
+        <li>{{ tr('phone_setup_wg_import') }}</li>
+        <li>{{ tr('phone_setup_wg_connect') }}</li>
+      </ol>
+    </details>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="wg-settings">
+    <section class="panel wg-config-tools" aria-label="{{ tr('ui_config') }}">
+      <h2>{{ tr('ui_config') }}</h2>
+      <p class="field-help">{{ tr('ui_private_config') }}</p>
+      <button type="button" class="button secondary" data-copy-target="conf-block" data-copy-success="{{ tr('ui_copied') }}" data-copy-error="{{ tr('ui_copy_error') }}">{{ icon('copy', 18) }}{{ tr('ui_copy') }}</button>
+      <p class="copy-toast" data-copy-status role="status" aria-live="polite"></p>
+    </section>
+    {% include 'connection_details.html' %}
+    <div class="panel wg-kill-help">{% include 'kill_switch_help.html' %}</div>
+    {% if rename_revision|default(none) or not current_paused %}
+    <section class="panel wg-manage" aria-labelledby="wg-name-title">
+      <h2 id="wg-name-title">{{ tr('ui_device_name') }}</h2>
+      <p class="wg-current-name">{{ label }}</p>
+      {{ device_rename(label, wg_name) }}
+      {% if not current_paused %}
+      <div class="device-footer"><p>{{ tr('ui_danger_hint') }}</p><a class="button danger-outline small" href="{{ url_for('confirm_device_deletion', wg_name=wg_name) }}" data-delete-open>{{ icon('trash', 16) }}{{ tr('ui_danger') }}</a></div>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

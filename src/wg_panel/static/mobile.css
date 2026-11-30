@@ -1,0 +1,60 @@
+/* The mobile shell follows the selected floating-dock design. */
+@media (max-width:760px) {
+  .app-body .app-shell .mobile-dock {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: 72px;
+  }
+  .mobile-dock .mobile-dock-link { align-self: stretch; }
+}
+.mobile-header,.mobile-dock{display:none}
+@media(max-width:760px){
+  :root{--mobile-nav-height:92px}
+  html{scroll-padding-top:76px;scroll-padding-bottom:calc(var(--mobile-nav-height) + env(safe-area-inset-bottom,0px))}
+  .app-body .sidebar,.js.menu-open .sidebar,.app-body .topbar{display:none}
+  .app-shell{margin-left:0;min-height:100svh}
+  .mobile-header{position:sticky;top:0;z-index:60;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px;padding:calc(18px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) 6px max(20px,env(safe-area-inset-left,0px));background:var(--canvas)}
+  .mobile-brand{display:inline-flex;align-items:center;gap:10px;color:var(--ink);font-size:20px;font-weight:700;letter-spacing:-.65px;min-height:40px}
+  .mobile-brand:hover{color:var(--ink)}
+  .mobile-brand .brand-mark{width:34px;height:34px;border-radius:10px;box-shadow:none}
+  .mobile-account{position:relative}
+  .mobile-account-toggle{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;cursor:pointer;list-style:none}
+  .mobile-account-toggle .avatar{width:36px;height:36px;font-size:15px;font-weight:500}
+  .mobile-account-toggle::-webkit-details-marker,.mobile-dock-more>summary::-webkit-details-marker{display:none}
+  .mobile-account-panel{position:absolute;top:calc(100% + 8px);right:0;width:min(336px,calc(100vw - 32px));max-height:calc(100vh - 114px - env(safe-area-inset-top,0px));max-height:calc(100dvh - 114px - env(safe-area-inset-top,0px));overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:18px;padding:14px;background:var(--surface);box-shadow:0 12px 40px #2026331c;text-align:left}
+  .mobile-account-identity{display:flex;flex-direction:column;gap:2px;padding:3px 8px 13px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+  .mobile-account-identity strong{font-size:15px}
+  .mobile-account-identity>span{font-size:12px;color:var(--muted)}
+  .mobile-account-panel nav{display:grid;gap:2px;padding:8px 0}
+  .mobile-account-panel nav>a,.mobile-logout,.mobile-install-help>summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 8px;color:var(--ink);font-size:14px;border-radius:8px;overflow-wrap:anywhere}
+  .mobile-account-panel nav>a:hover,.mobile-logout:hover,.mobile-install-help>summary:hover{background:var(--blue-soft);color:var(--blue)}
+  .mobile-account-group{margin:12px 8px 4px;color:var(--muted);font-size:11px;letter-spacing:1px;text-transform:uppercase}
+  .mobile-install-help{border-top:1px solid var(--line);padding-top:5px}
+  .mobile-install-help>summary{cursor:pointer;list-style:none}
+  .mobile-install-help>summary::-webkit-details-marker{display:none}
+  .mobile-install-help p{padding:0 8px 12px;color:var(--muted);font-size:13px;line-height:1.6}
+  .mobile-logout{width:100%;border:0;background:none;text-align:left}
+  .mobile-dock{position:fixed;z-index:50;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;max-width:420px;height:72px;margin:0 auto;padding:5px 10px;border:1px solid #f0f1f5;border-radius:38px;background:var(--surface);box-shadow:0 7px 28px #20263319}
+  .mobile-dock.is-paused{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mobile-dock-link{display:grid;grid-template-rows:38px auto;justify-items:center;align-content:center;gap:1px;min-width:0;min-height:58px;border-radius:24px;color:#7b8294;font-size:11px;line-height:1.3;font-weight:500;text-align:center;cursor:pointer;list-style:none}
+  .mobile-dock-link>svg{align-self:center;display:block}
+  .mobile-dock-link:hover,.mobile-dock-link.is-current{color:var(--blue)}
+  .mobile-dock-link.is-current{font-weight:600}
+  .mobile-dock-link>span:last-child{max-width:100%;overflow-wrap:anywhere}
+  .mobile-dock-add{gap:1px;color:var(--blue)}
+  .mobile-add-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--blue);color:white}
+  .mobile-dock-more{min-width:0}
+  .mobile-dock-more .mobile-account-panel{top:auto;bottom:calc(100% + 12px);right:0;max-height:calc(100dvh - 174px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+  .app-body .main-content{padding:17px 20px calc(var(--mobile-nav-height) + 22px + env(safe-area-inset-bottom,0px));min-width:0}
+  .app-body .app-footer{padding-bottom:calc(var(--mobile-nav-height) + env(safe-area-inset-bottom,0px))}
+  .app-body .pwa-install-notice{position:static;max-width:none;margin:10px max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));background:var(--surface);border-radius:16px}
+  .mobile-editing .mobile-dock{display:none}
+  .device-heading{gap:12px;margin-bottom:20px}
+  .device-heading-icon{width:44px;height:44px;border-radius:12px}
+  .device-heading-icon>svg{width:25px;height:25px}
+  .device-heading h1{font-size:24px;line-height:1.22;letter-spacing:-.7px;text-wrap:balance}
+}
+@media(max-width:360px){.mobile-header{padding-left:16px;padding-right:16px}.app-body .main-content{padding-left:16px;padding-right:16px}.device-heading h1{font-size:22px}.mobile-dock{left:12px;right:12px;padding-left:4px;padding-right:4px}.mobile-dock-link{font-size:10px}.mobile-brand{font-size:19px}}
+@media(prefers-reduced-motion:reduce){.mobile-dock-link,.mobile-account-toggle{scroll-behavior:auto}}

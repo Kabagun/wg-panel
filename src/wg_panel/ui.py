@@ -1,11 +1,14 @@
 """Shared, autoescaped page rendering and local interface assets."""
 
+import hashlib
+
 from flask import render_template, session
 from markupsafe import Markup
 
 from .core import _lang, load_users
+from .device_labels import device_label
 from .i18n import t
-from .security import csrf_input
+from .security import csrf_input, csrf_token
 from .traffic import fmt_bytes
 
 ICONS = {
@@ -55,9 +58,9 @@ def icon(name, size=20):
 def device_icon(name):
     """Choose a decorative device icon using its user-provided name."""
     name = name.lower()
-    if any(part in name for part in ("phone", "iphone", "ipad", "tablet", "pixel")):
+    if any(part in name for part in ("phone", "ipad", "tablet", "pixel", "телефон", "смартфон", "планшет", "айфон")):
         return "phone"
-    if any(part in name for part in ("router", "keenetic", "home")):
+    if any(part in name for part in ("router", "keenetic", "home", "роутер", "маршрутизатор")):
         return "router"
     return "laptop"
 
@@ -82,6 +85,11 @@ def render_page(template, title_key, *, lang=None, auth_view=False, **context):
             # The form's own policy check remains authoritative. Navigation
             # cannot advertise a DNS exception when protection is unknown.
             family_dns_available = False
+    # Separate browser preferences from identity and session credentials.
+    account_key = session_key = ""
+    if user.get("approved") and user.get("account_id") == session.get("account_id"):
+        account_key = hashlib.sha256(("tour-account:" + user["account_id"]).encode()).hexdigest()[:24]
+        session_key = hashlib.sha256(("tour-login:" + csrf_token()).encode()).hexdigest()[:24]
     return render_template(
         template,
         lang=lang,
@@ -89,9 +97,13 @@ def render_page(template, title_key, *, lang=None, auth_view=False, **context):
         tr=lambda key: t(key, lang),
         icon=icon,
         device_icon=device_icon,
+        device_label=device_label,
         csrf=lambda: Markup(csrf_input()),
         fmt_bytes=fmt_bytes,
         current_username=username,
+        tour_account_key=account_key,
+        tour_session_key=session_key,
+        tour_first_visit=bool(account_key and not user.get("cabinet_tour_v1")),
         is_admin=user.get("role") == "admin",
         current_paused=bool(user.get("paused")),
         family_dns_available=family_dns_available,

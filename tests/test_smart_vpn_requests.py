@@ -417,3 +417,32 @@ def test_invalid_kind_fails_closed_without_falling_back_to_dns_or_touching_store
     assert_error("invalid_request", requests.review, "c" * 32, "approve", "admin", kind=kind)
     assert not runtime.path.exists() and not runtime.dns_path.exists()
     assert runtime.normalizations == runtime.calls == runtime.dns_calls == []
+
+def test_route_preview_shows_only_services_covered_by_live_rules():
+    from wg_panel.smart_vpn_catalog import preview_services
+
+    assert preview_services(["domain:claude.ai", "domain:spotify.com", "domain:notchatgpt.com"]) == [
+        ("claude", "Claude"), ("spotify", "Spotify"),
+    ]
+    assert preview_services([]) == []
+
+
+def test_spotify_service_groups_effective_categories_and_only_active_rules():
+    from wg_panel.smart_vpn_catalog import (
+        default_category,
+        group_domains,
+        group_services,
+        search_domains,
+    )
+
+    domains = ("spotify.com", "scdn.co", "spotifycdn.com", "spotify.link")
+    assert all(default_category(domain) == "music" for domain in domains)
+    rules = ["domain:spotify.com", "domain:scdn.co", "domain:music.example.org"]
+    groups = group_domains(rules, {"spotify.com": "software"})
+    assert group_services(search_domains(groups, "Spotify")) == [{
+        "title": "Spotify", "mark": "spotify", "categories": ["music", "software"],
+        "domains": ["scdn.co", "spotify.com"],
+    }]
+    assert search_domains(groups, "Music") == {"music": ["scdn.co"]}
+    assert search_domains(groups, "sub.spotify.link") == {}
+    assert search_domains(group_domains(["domain:music.example.org"], {}), "Music") == {}

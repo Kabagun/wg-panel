@@ -107,6 +107,31 @@ document.querySelectorAll("[data-password-target]").forEach((button) => {
   });
 });
 
+function setupDeviceRename(editor) {
+  const summary = editor.querySelector("summary");
+  const form = editor.querySelector("form");
+  const label = form.querySelector('[name="display_label"]');
+  const cancel = form.querySelector('[type="reset"]');
+  const close = () => {
+    editor.open = false;
+    summary.focus();
+  };
+  cancel.hidden = false;
+  editor.addEventListener("toggle", () => {
+    if (editor.open && document.activeElement === summary) {
+      label.focus();
+      label.select();
+    }
+  });
+  form.addEventListener("reset", close);
+  editor.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && editor.open && !event.isComposing) {
+      event.preventDefault();
+      form.reset();
+    }
+  });
+}
+
 function confirmSafeInternet(message) {
   const dialog = document.getElementById("safe-internet-dialog");
   if (!dialog?.showModal) return Promise.resolve(window.confirm(message));
@@ -192,7 +217,7 @@ function copyFallback(text) {
   }
 }
 
-document.querySelectorAll("[data-copy-target]").forEach((button) => {
+function setupCopyButton(button) {
   button.addEventListener("click", async () => {
     const source = document.getElementById(button.dataset.copyTarget);
     const status = button.closest("section").querySelector("[data-copy-status]");
@@ -207,27 +232,27 @@ document.querySelectorAll("[data-copy-target]").forEach((button) => {
       button.focus();
     }
   });
-});
+}
 
 const confirmation = document.getElementById("confirm-dialog");
 let pendingForm = null;
 let pendingSubmitter = null;
 let dialogOpener = null;
-document.querySelectorAll("form[data-confirm]").forEach((form) => {
-  form.addEventListener("submit", (event) => {
-    if (form.dataset.confirmed === "true") return;
-    if (!confirmation?.showModal) {
-      if (!window.confirm(form.dataset.confirm)) event.preventDefault();
-      return;
-    }
-    event.preventDefault();
-    pendingForm = form;
-    pendingSubmitter = event.submitter;
-    dialogOpener = document.activeElement;
-    document.getElementById("confirm-description").textContent = form.dataset.confirm;
-    confirmation.showModal();
-    confirmation.querySelector("[data-dialog-cancel]").focus();
-  });
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (!form.matches("form[data-confirm]")) return;
+  if (form.dataset.confirmed === "true") return;
+  if (!confirmation?.showModal) {
+    if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+    return;
+  }
+  event.preventDefault();
+  pendingForm = form;
+  pendingSubmitter = event.submitter;
+  dialogOpener = document.activeElement;
+  document.getElementById("confirm-description").textContent = form.dataset.confirm;
+  confirmation.showModal();
+  confirmation.querySelector("[data-dialog-cancel]").focus();
 });
 confirmation?.querySelector("[data-dialog-cancel]").addEventListener("click", () => confirmation.close());
 confirmation?.querySelector("[data-dialog-confirm]").addEventListener("click", () => {
@@ -306,7 +331,7 @@ function setupDeviceDeletion(workspace, dialog = null) {
 
 document.querySelectorAll("[data-device-deletion]").forEach((workspace) => setupDeviceDeletion(workspace));
 
-document.querySelectorAll("[data-delete-open]").forEach((opener) => {
+function setupDeleteOpener(opener) {
   opener.addEventListener("click", async (event) => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
         || !window.HTMLDialogElement?.prototype.showModal || !window.fetch) return;
@@ -339,4 +364,12 @@ document.querySelectorAll("[data-delete-open]").forEach((opener) => {
       opener.removeAttribute("aria-busy");
     }
   });
-});
+}
+
+function setupDeviceControls(scope) {
+  scope.querySelectorAll("[data-device-rename]").forEach(setupDeviceRename);
+  scope.querySelectorAll("[data-copy-target]").forEach(setupCopyButton);
+  scope.querySelectorAll("[data-delete-open]").forEach(setupDeleteOpener);
+}
+setupDeviceControls(document);
+document.addEventListener("device-view", (event) => setupDeviceControls(event.target));

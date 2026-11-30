@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% from 'components.html' import heading, flashes with context %}
+{% from 'smart_catalog_search.html' import catalog_search with context %}
+{% block page_assets %}
+<link rel="stylesheet" href="{{ url_for('static', filename='smart-vpn-catalog.css') }}">
+<script src="{{ url_for('static', filename='smart-vpn-catalog.js') }}" defer></script>
+<script src="{{ url_for('static', filename='smart-catalog-search.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+{% set can_propose = not current_paused and (not unavailable or proposal_errors) %}
+{% if can_propose %}
+  {% call heading(tr('smart_request_title'), tr('smart_catalog_intro')) %}
+  <button type="button" class="button primary smart-proposal-trigger" data-smart-proposal-trigger aria-haspopup="dialog" aria-controls="smart-proposal-dialog" hidden>{{ icon('plus', 18) }}{{ tr('smart_request_new') }}</button>
+  <a class="button primary smart-proposal-trigger" data-smart-proposal-link href="{{ url_for('smart_vpn_requests_page', propose=1, _anchor='smart-site-proposal') }}">{{ icon('plus', 18) }}{{ tr('smart_request_new') }}</a>
+  {% endcall %}
+{% else %}
+  {{ heading(tr('smart_request_title'), tr('smart_catalog_intro')) }}
+{% endif %}
+{{ flashes() }}
+<p class="notice notice-success smart-proposal-success" role="status" data-smart-proposal-success></p>
+<div class="request-workspace smart-catalog-workspace">
+  <section class="panel form-panel smart-catalog" id="shared-site-list" aria-labelledby="smart-catalog-title">
+    <div class="section-heading"><h2 id="smart-catalog-title">{{ tr('smart_catalog_title') }}</h2></div>
+    {% if catalog is none %}
+    <p class="muted" role="status">{{ tr('smart_catalog_unavailable') }}</p>
+    {% else %}
+    {{ catalog_search('smart_vpn_requests_page', 'shared-site-list', search_query, search_limit) }}
+    {% include 'member_catalog_results.html' %}
+    {% endif %}
+  </section>
+
+  {% if can_propose %}
+  <section class="panel form-panel smart-proposal-panel" id="smart-site-proposal" aria-labelledby="smart-site-proposal-title"{% if not proposal_open %} hidden{% endif %}>
+    <div class="section-heading"><h2 id="smart-site-proposal-title">{{ tr('smart_request_new') }}</h2></div>
+    <form method="post" action="{{ url_for('smart_vpn_requests_page', _anchor='smart-site-proposal') }}" class="form-stack smart-request-form"
+      data-submit-error="{{ tr('smart_proposal_submit_error') }}" data-rate-error="{{ tr('smart_proposal_rate_limited') }}" data-access-error="{{ tr('smart_proposal_access_error') }}">
+      {{ csrf() }}
+      <input type="hidden" name="proposal_form" value="1">
+      <p class="notice notice-error smart-proposal-form-error" id="smart-proposal-form-error" role="alert" tabindex="-1"{% if proposal_errors.form %} autofocus{% else %} hidden{% endif %}>{{ proposal_errors.form }}</p>
+      <label for="request-domain">{{ tr('family_dns_domain') }}</label>
+      <input id="request-domain" name="domain" value="{{ proposal_values.domain }}" maxlength="253" placeholder="example.com" inputmode="url" autocapitalize="none" spellcheck="false" autocomplete="off" aria-describedby="request-domain-help request-domain-error" required{% if proposal_errors.domain %} aria-invalid="true" autofocus{% endif %}>
+      <p class="field-help" id="request-domain-help">{{ tr('smart_member_domain_help') }}</p>
+      <p class="smart-proposal-field-error" id="request-domain-error"{% if not proposal_errors.domain %} hidden{% endif %}>{{ proposal_errors.domain }}</p>
+      <label for="request-category">{{ tr('smart_catalog_category') }}</label>
+      <select id="request-category" name="category" required aria-describedby="request-category-error"{% if proposal_errors.category %} aria-invalid="true" autofocus{% endif %}>
+        <option value=""{% if proposal_values.category not in category_choices %} selected{% endif %} disabled>{{ tr('smart_catalog_select_category') }}</option>
+        {% for category in category_choices %}
+        <option value="{{ category }}"{% if proposal_values.category == category %} selected{% endif %}>{{ tr('smart_category_' ~ category) }}</option>
+        {% endfor %}
+      </select>
+      <p class="smart-proposal-field-error" id="request-category-error"{% if not proposal_errors.category %} hidden{% endif %}>{{ proposal_errors.category }}</p>
+      {% if proposal_values.reason or proposal_errors.reason %}
+      <details class="smart-request-comment" open>
+      {% else %}
+      <details class="smart-request-comment">
+      {% endif %}
+        <summary>{{ icon('chevron', 14) }}{{ tr('family_request_reason') }}</summary>
+        <label class="sr-only" for="request-reason">{{ tr('family_request_reason') }}</label>
+        <textarea id="request-reason" name="reason" maxlength="500" rows="2" aria-describedby="request-reason-error" placeholder="{{ tr('smart_member_reason_hint') }}"{% if proposal_errors.reason %} aria-invalid="true" autofocus{% endif %}>{{ proposal_values.reason }}</textarea>
+        <p class="smart-proposal-field-error" id="request-reason-error"{% if not proposal_errors.reason %} hidden{% endif %}>{{ proposal_errors.reason }}</p>
+      </details>
+      <div class="form-actions">
+        <button type="submit" class="button primary">{{ tr('family_request_send') }}</button>
+        <button type="button" class="button secondary" data-smart-proposal-close hidden>{{ tr('ui_cancel') }}</button>
+        <a class="button secondary" data-smart-proposal-cancel href="{{ url_for('smart_vpn_requests_page') }}">{{ tr('ui_cancel') }}</a>
+      </div>
+      <p class="smart-request-approval field-help" id="smart-proposal-approval">{{ tr('smart_member_intro') }}</p>
+    </form>
+  </section>
+  <dialog class="smart-proposal-dialog" id="smart-proposal-dialog" aria-labelledby="smart-site-proposal-title" aria-describedby="smart-proposal-approval"></dialog>
+  {% endif %}
+
+  {% if unavailable %}
+  <p class="notice notice-error" role="alert">{{ tr('family_request_error_unavailable') }}</p>
+  {% else %}
+  {% include 'smart_request_history.html' %}
+  {% endif %}
+</div>
+{% endblock %}

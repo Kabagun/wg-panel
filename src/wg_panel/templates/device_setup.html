@@ -1,0 +1,118 @@
+{% macro device_setup_assets(client) %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='device-setup.css') }}">
+  <script defer src="{{ url_for('static', filename='device-navigation.js') }}"></script>
+  {% if client == 'happ' %}
+  <script id="happ-windows-architecture">
+  (() => {
+    const agent = navigator.userAgentData;
+    if (agent?.platform !== "Windows" || !agent.getHighEntropyValues) return;
+    const root = document.documentElement.dataset;
+    root.happWindowsArchitecture = "pending";
+    // Keep the fallback visible once its deadline passes, even if the browser answers later.
+    const timeout = window.setTimeout(() => finish(null), 150);
+    function finish(architecture) {
+      if (root.happWindowsArchitecture !== "pending") return;
+      window.clearTimeout(timeout);
+      if (architecture) root.happWindowsArchitecture = architecture;
+      else delete root.happWindowsArchitecture;
+    }
+    try {
+      agent.getHighEntropyValues(["architecture", "bitness"]).then(({architecture, bitness}) => {
+        if (architecture !== "arm" && architecture !== "x86") finish(null);
+        else if (bitness === "32") finish("unsupported");
+        else if (bitness === "64") finish(architecture === "arm" ? "arm64" : "x64");
+        else finish(null);
+      }, () => finish(null));
+    } catch {
+      finish(null);
+    }
+  })();
+  </script>
+  <script defer src="{{ url_for('static', filename='happ-installer.js') }}" data-release="{{ url_for('happ_install_release') }}"></script>
+  {% endif %}
+{% endmacro %}
+
+{% macro device_tabs(client, wg_name, section) %}
+  {% set endpoint = 'view_happ_device' if client == 'happ' else 'view_device' %}
+  <nav class="device-tabs" aria-label="{{ tr('device_sections') }}">
+    {% for key in ['connect','settings'] %}
+    <a data-device-tab href="{{ url_for(endpoint, wg_name=wg_name, section=key if key != 'connect' else none,
+                            mode=request.args.get('mode'), transport=request.args.get('transport'),
+                            platform=request.args.get('platform')) }}"{% if key == section %} aria-current="page"{% endif %}>{{ tr('device_tab_' ~ key) }}</a>
+    {% endfor %}
+  </nav>
+{% endmacro %}
+
+{% macro installer_downloads(client, options, platform) %}
+  {% if platform %}
+  {% set download = options.downloads[platform] %}
+  {% set happ_windows = client == 'happ' and platform == 'windows' %}
+  <div class="setup-actions installer-downloads{{ ' windows-downloads' if happ_windows else '' }}"{% if happ_windows and not options.windows_architecture %} data-happ-arch-auto{% endif %}>
+    {% if happ_windows %}
+    {% for arch, download_url, label in [
+      ('x64', download[1], download[0]), ('arm64', options.happ_release ~ 'setup-Happ.arm64.exe', 'guide_arm')
+    ] %}
+    <a class="device-app-download button secondary" href="{{ download_url }}" referrerpolicy="origin" data-happ-installer="{{ arch }}"{% if options.windows_architecture and options.windows_architecture != arch %} hidden{% endif %}>
+      {{ icon('down', 16) }}<span>{{ tr(label) }}</span>
+    </a>
+    {% endfor %}
+    <p data-windows-unsupported{% if options.windows_architecture and options.windows_architecture != 'unsupported' %} hidden{% endif %}>{{ tr('guide_windows_64_only') }}</p>
+    {% else %}
+    <a class="device-app-download{{ ' button secondary' if client == 'happ' else '' }}" href="{{ download[1] }}" referrerpolicy="origin">{{ icon('down', 17) }}{{ tr(download[0]) }}</a>
+    {% if client == 'happ' and platform == 'macos' %}
+    <a href="{{ options.happ_release }}Happ.macOS.universal.dmg" referrerpolicy="origin">{{ tr('guide_dmg') }}</a>
+    {% elif platform == 'windows' and options.wireguard_windows_7 %}
+    <details class="legacy-installers">
+      <summary>Windows 7</summary>
+      <div><a href="https://download.wireguard.com/windows-client/wireguard-amd64-0.5.3.msi" referrerpolicy="origin">{{ tr('vpn_wireguard_win7_64') }}</a>
+        <a href="https://download.wireguard.com/windows-client/wireguard-x86-0.5.3.msi" referrerpolicy="origin">{{ tr('vpn_wireguard_win7_32') }}</a></div>
+    </details>
+    {% endif %}
+    {% endif %}
+  </div>
+  {% if client == 'happ' and platform == 'android' %}<p class="installer-hint">{{ tr('guide_open_apk') }}</p>{% endif %}
+  {% endif %}
+{% endmacro %}
+
+{% macro app_installer(client, wg_name) %}
+  {% set options = device_installer(client) %}
+  {% set app_name = 'Happ' if client == 'happ' else 'WireGuard' %}
+  {% set endpoint = 'view_happ_device' if client == 'happ' else 'view_device' %}
+  <section class="setup-step" aria-labelledby="install-app-title" data-device-installer
+           data-browser-platform="{{ options.browser_platform or '' }}">
+    <span class="setup-number" aria-hidden="true">1</span>
+    <div class="setup-step-body">
+      <h2 id="install-app-title">{{ tr('guide_install').format(app=app_name) }}</h2>
+      {% if not options.browser_platform %}
+      <form method="get" action="{{ url_for(endpoint, wg_name=wg_name) }}" class="installer-system">
+        {% for key in ('mode', 'transport') if request.args.get(key) %}
+        <input type="hidden" name="{{ key }}" value="{{ request.args[key] }}">
+        {% endfor %}
+        <label for="installer-platform">{{ tr('guide_system_label') }}</label>
+        <select id="installer-platform" name="platform" required>
+          <option value="" disabled{% if options.platform %} hidden{% else %} selected{% endif %}>{{ tr('guide_choose_system') }}</option>
+          {% for key, label in options.platforms.items() %}
+          <option value="{{ key }}"{% if key == options.platform %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="button secondary small">{{ tr('guide_show_download') }}</button>
+      </form>
+      {% endif %}
+      <div data-platform-downloads aria-live="polite">
+        {{ installer_downloads(client, options, options.platform) }}
+      </div>
+      {% for platform in options.platforms %}
+      <template data-installer-for="{{ platform }}">{{ installer_downloads(client, options, platform) }}</template>
+      {% endfor %}
+    </div>
+  </section>
+{% endmacro %}
+
+{% macro scan_profile(client, qr) %}
+  <figure class="device-scan">
+    <figcaption><strong>{{ tr('device_scan_title') }}</strong>
+      <span>{{ tr('device_scan_in').format(app='Happ' if client == 'happ' else 'WireGuard') if qr else tr('happ_qr_unavailable' if client == 'happ' else 'ui_qr_missing') }}</span>
+    </figcaption>
+    {% if qr %}<img src="{{ qr }}" alt="{{ tr('happ_qr_alt' if client == 'happ' else 'ui_qr_alt') }}" width="224" height="224">{% endif %}
+  </figure>
+{% endmacro %}

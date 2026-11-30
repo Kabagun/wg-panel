@@ -56,15 +56,16 @@ def dashboard_account(monkeypatch, tmp_path):
         monkeypatch.setattr(module, attribute, str(value))
     app.config.update(TESTING=True)
 
-    def create(username="alice", role="user", paused=False):
+    def create(username="alice", role="user", paused=False, max_devices=3, has_device=True):
         core.save_users({username: {
-            "role": role, "approved": True, "max_devices": 3,
+            "role": role, "approved": True, "max_devices": max_devices,
             "session_version": 1, "paused": paused,
         }})
         name = wireguard.client_name(username, "phone")
         config = "[Interface]\nPrivateKey = synthetic-key\nAddress = 10.0.0.2/32\n"
-        (clients / f"{name}.conf").write_text(config, encoding="utf-8")
-        traffic.set_device_meta(name, username, "phone")
+        if has_device:
+            (clients / f"{name}.conf").write_text(config, encoding="utf-8")
+            traffic.set_device_meta(name, username, "phone")
         browser = app.test_client()
         with browser.session_transaction() as session:
             session.update(
@@ -83,7 +84,7 @@ def test_device_card_is_one_main_link_with_independent_download(dashboard_accoun
     browser, document, name, config = dashboard_account(paused=paused)
     card, = document.with_class("device-card")
     main, = document.with_class("device-card-main")
-    action, = document.with_class("device-action")
+    chevron, = document.with_class("dashboard-device-chevron")
     card_nodes = document.within(card)
     links = [node for node in card_nodes if node["tag"] == "a"]
     assert len(links) == 2
@@ -95,25 +96,37 @@ def test_device_card_is_one_main_link_with_independent_download(dashboard_accoun
     main_nodes = document.within(main)
     assert not [node for node in main_nodes if node["tag"] in {"a", "button", "input"}]
     assert any(node["tag"] == "h3" and node["text"] == "phone" for node in main_nodes)
-    assert any(node["tag"] == "dl" for node in main_nodes)
-    assert any(node is action for node in main_nodes)
-    assert action["text"] == ("Открыть конфиг" if paused else "Настроить")
-    assert len([node for node in document.within(action) if node["tag"] == "svg"]) == 2
-    labelled_by = main["attrs"]["aria-labelledby"].split()
-    labels = [node for node in main_nodes if node["attrs"].get("id") in labelled_by]
-    assert len(labels) == 2
-    assert {node["text"] for node in labels} == {"phone", action["text"]}
+    assert not [node for node in main_nodes if node["tag"] == "dl"]
+    assert not document.with_class("device-action")
+    assert any(node is chevron for node in main_nodes)
+    assert chevron["attrs"]["aria-hidden"] == "true" and not chevron["text"]
+    labels = {node["attrs"]["id"]: node for node in main_nodes if "id" in node["attrs"]}
+    name_label, action_label = [labels[key] for key in main["attrs"]["aria-labelledby"].split()]
+    assert name_label["tag"] == "h3" and name_label["text"] == "phone"
+    assert action_label["attrs"]["class"] == "sr-only" and action_label["text"] == "Открыть устройство"
 
     download, = [node for node in links if node is not main]
     assert not any(node is download for node in main_nodes)
     assert download["attrs"]["href"] == f"/device/{name}/download"
-    assert download["attrs"]["aria-label"] == "Скачать конфигурацию: phone"
+    assert download["text"] == "Скачать профиль"
+    labels = {node["attrs"]["id"]: node["text"] for node in card_nodes if "id" in node["attrs"]}
+    assert [labels[key] for key in download["attrs"]["aria-labelledby"].split()] == [
+        "Скачать профиль", "phone",
+    ]
     attachment = browser.get(download["attrs"]["href"])
     assert attachment.status_code == 200
     assert attachment.mimetype == "application/octet-stream"
     assert attachment.headers["Content-Disposition"] == "attachment; filename=phone.conf"
     # Existing config rendering can append DNS; the saved config remains the payload.
     assert attachment.get_data(as_text=True).startswith(config)
+    if paused:
+        saved = DashboardHTML(browser.get(main["attrs"]["href"]).get_data(as_text=True))
+        step, = saved.with_class("setup-step")
+        assert not saved.with_class("device-app-download") and not saved.with_class("setup-number")
+        assert any(node["attrs"].get("href") == download["attrs"]["href"] for node in saved.within(step))
+        settings = DashboardHTML(browser.get(main["attrs"]["href"] + "?section=settings").get_data(as_text=True))
+        assert not settings.with_class("device-rename")
+        assert not any("data-delete-open" in node["attrs"] for node in settings.nodes)
 
 
 @pytest.mark.parametrize("username,role", [("maintainer", "admin"), ("alice", "user")])
@@ -121,7 +134,7 @@ def test_dashboard_hides_retired_protection_for_all_roles(dashboard_account, use
     _browser, document, _name, _config = dashboard_account(username=username, role=role)
     assert not document.with_class("protection-settings")
     assert not document.with_class("device-protection")
-    assert len(document.with_class("metric")) == 2
+    assert not document.with_class("metric")
     protection_forms = [node for node in document.nodes
                         if node["attrs"].get("action") == "/account/safe-internet"]
     assert not protection_forms
@@ -130,18 +143,41 @@ def test_dashboard_hides_retired_protection_for_all_roles(dashboard_account, use
     assert not dns_links
 
 
-@pytest.mark.parametrize("paused", [False, True])
-def test_dashboard_guide_follows_heading_once_and_stays_hidden_when_paused(
-    dashboard_account, paused,
-):
-    _browser, document, _name, _config = dashboard_account(paused=paused)
-    guides = document.with_class("setup-guide")
-    assert len(guides) == (0 if paused else 1)
-    if not paused:
-        main, = [node for node in document.nodes if node["attrs"].get("id") == "main"]
-        direct_children = [node for node in document.nodes
-                           if node["ancestors"] and node["ancestors"][-1] is main]
-        assert "page-heading" in direct_children[0]["attrs"]["class"].split()
-        assert direct_children[1] is guides[0]
-        metrics, = document.with_class("metrics-grid")
-        assert document.nodes.index(guides[0]) < document.nodes.index(metrics)
+@pytest.mark.parametrize(("limit", "has_device", "count"), [
+    (3, True, "1 / 3"), (-1, True, "1 / ∞"), (0, True, "1 / 0"),
+    (0, False, "0 / 0"), (-1, False, "0 / ∞"), (3, False, "0 / 3"),
+])
+def test_dashboard_shows_quota_in_the_heading(dashboard_account, limit, has_device, count):
+    _browser, document, _name, _config = dashboard_account(max_devices=limit, has_device=has_device)
+    badge, = document.with_class("count-badge")
+    title, = document.with_class("dashboard-title")
+    heading, = [node for node in document.within(title) if node["tag"] == "h1"]
+    assert badge["ancestors"][-1] is title and heading["ancestors"][-1] is title
+    visual, description = document.within(badge)
+    assert visual["attrs"]["aria-hidden"] == "true" and visual["text"] == count
+    assert description["attrs"]["class"] == "sr-only"
+    assert f"Добавлено устройств {int(has_device)}." in description["text"]
+    assert badge["attrs"]["title"] in description["text"]
+    assert not document.with_class("dashboard-guides")
+    assert not document.with_class("dashboard-allowance")
+
+
+@pytest.mark.parametrize("days, warn", [(0, True), (1, True), (10, True), (11, False),
+                                       ("exempt", False), ("unknown", False)])
+def test_dashboard_warns_only_when_a_device_is_near_cleanup(dashboard_account, monkeypatch, days, warn):
+    from wg_panel.routes import devices
+    monkeypatch.setattr(devices, "cleanup_estimates", lambda items, user: dict.fromkeys(items, days))
+    _browser, document, _name, _config = dashboard_account()
+    assert bool(document.with_class("device-expires-soon")) is warn
+    assert bool(document.with_class("dashboard-cleanup-help")) is warn
+    if warn:
+        link, = document.with_class("device-expiry")
+        assert link["attrs"]["href"] == "#cleanup-help"
+        assert document.with_class("dashboard-cleanup-help")[0]["attrs"]["id"] == "cleanup-help"
+
+
+@pytest.mark.parametrize("limit, expected", [(1, "Все места заняты"), (0, "равен нулю")])
+def test_dashboard_reached_limit_explains_next_step(dashboard_account, limit, expected):
+    _browser, document, _name, _config = dashboard_account(max_devices=limit)
+    note, = document.with_class("limit-note")
+    assert expected in note["text"]

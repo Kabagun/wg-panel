@@ -1,0 +1,59 @@
+.device-workspace.wg-workspace {
+  max-width: 880px;
+}
+
+.wg-profile-step:first-child .setup-step-body {
+  grid-column: 1 / -1;
+}
+
+.wg-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.wg-settings > .panel {
+  margin: 0;
+  padding: var(--member-gutter);
+}
+
+.wg-settings .config-summary {
+  padding-block: 0;
+}
+
+.wg-config-tools .field-help {
+  margin: 4px 0 12px;
+}
+
+.wg-kill-help .connection-column-title {
+  gap: 8px;
+  min-height: auto;
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.wg-kill-help .kill-switch-notice p {
+  max-width: 68ch;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.wg-kill-help .kill-switch-notice p + p {
+  margin-top: 6px;
+}
+
+.wg-manage .wg-current-name {
+  margin-top: 4px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.wg-manage .device-rename {
+  margin-top: 10px;
+}
+
+.wg-manage .device-footer {
+  margin-top: 16px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line);
+}

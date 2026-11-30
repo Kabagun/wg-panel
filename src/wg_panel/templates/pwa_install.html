@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+
+{% macro step(name) %}
+<li class="pwa-guide-step">
+  <h3>{{ tr('pwa_step_' ~ name ~ '_title') }}</h3>
+  <p>{{ tr('pwa_step_' ~ name ~ '_body') }}</p>
+  <img class="pwa-guide-image" src="{{ url_for('static', filename='pwa-guide-' ~ name|replace('_', '-') ~ '.png', v='kabagun-1') }}"
+       width="840" height="560" alt="{{ tr('pwa_step_' ~ name ~ '_image') }}" decoding="async">
+</li>
+{% endmacro %}
+
+{% block content %}
+<div class="pwa-guide">
+  <a class="back-link" href="{{ url_for('login' if auth_view else 'dashboard') }}">{{ icon('back', 17) }}{{ tr('reg_back' if auth_view else 'ui_back_devices') }}</a>
+  <header class="pwa-guide-heading">
+    <img src="{{ url_for('static', filename='pwa-icon-192.png') }}" width="48" height="48" alt="">
+    <div><h1>{{ title }}</h1><p>{{ tr('pwa_install_intro') }}</p></div>
+  </header>
+  <nav class="pwa-platforms" aria-label="{{ tr('pwa_install_platforms') }}">
+    {% for option in platforms %}
+    <a href="{{ url_for('pwa_install', platform=option) }}"{% if platform == option %} aria-current="page"{% endif %}>{{ tr('pwa_platform_' ~ option) }}</a>
+    {% endfor %}
+  </nav>
+
+  {% if platform %}
+  <section class="pwa-guide-panel" aria-labelledby="pwa-guide-browser">
+    <h2 id="pwa-guide-browser">{{ tr('pwa_guide_' ~ platform) }}</h2>
+    <ol class="pwa-guide-steps">
+      {% if platform == 'ios' %}
+      {{ step('ios_share') }}
+      {{ step('ios_home') }}
+      {{ step('ios_add') }}
+      {% else %}
+      {{ step('android_menu') }}
+      {{ step('android_shortcut') }}
+      {{ step('android_install') }}
+      {{ step('android_confirm') }}
+      {% endif %}
+    </ol>
+    <p class="pwa-guide-done">{{ icon('check', 18) }}{{ tr('pwa_guide_done') }}</p>
+    {% if platform == 'ios' %}
+    <p class="pwa-guide-note">{{ tr('pwa_ios_missing') }} <a href="{{ 'https://support.apple.com/ru-ru/guide/iphone/iphea86e5236/ios' if lang == 'ru' else 'https://support.apple.com/guide/iphone/iphea86e5236/ios' }}">{{ tr('pwa_guide_apple') }}</a></p>
+    {% else %}
+    <p class="pwa-guide-note"><a href="https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&amp;hl={{ lang }}">{{ tr('pwa_guide_google') }}</a></p>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

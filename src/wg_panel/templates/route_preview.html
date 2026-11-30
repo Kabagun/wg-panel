@@ -1,0 +1,96 @@
+{% set ru = lang == 'ru' %}
+{% set happ_title = 'Как работают режимы Happ' if ru else 'How Happ modes work' %}
+{% set start_motion = 'Включить анимацию' if ru else 'Play animation' %}
+{% set pause_motion = 'Приостановить анимацию' if ru else 'Pause animation' %}
+<section class="route-preview" id="routing-preview" data-route-preview hidden aria-labelledby="routing-preview-title"
+         data-happ-title="{{ happ_title }}" data-wireguard-title="{{ tr('picker_wireguard_help_title') }}"
+         data-wireguard-description="{{ tr('picker_wireguard_detail') }}">
+  <header class="route-preview-header">
+    <h2 id="routing-preview-title" data-route-title>{{ happ_title }}</h2>
+    <button class="route-preview-motion" type="button" data-route-motion hidden
+            data-play-label="{{ start_motion }}" data-pause-label="{{ pause_motion }}" aria-label="{{ pause_motion }}">
+      <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false" data-route-pause>
+        <path d="M7 5v10m6-10v10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false" data-route-play hidden>
+        <path d="m8 5 7 5-7 5z" fill="currentColor"/>
+      </svg>
+    </button>
+  </header>
+  <div class="route-preview-modes" role="group" data-route-modes
+       aria-label="{{ 'Посмотреть режим Happ' if ru else 'Preview a Happ mode' }}">
+    {% for mode, label, description in (
+      ('smart', 'happ_mode_custom', 'device_route_smart'),
+      ('all', 'happ_mode_all', 'device_route_all'),
+      ('region', 'happ_mode_by_ru_direct', 'device_route_regional')
+    ) %}
+    <button type="button" data-route-mode="{{ mode }}" data-route-description="{{ tr(description) }}"
+            aria-pressed="{{ 'true' if mode == 'smart' else 'false' }}" aria-controls="routing-caption">{{ tr(label) }}</button>
+    {% endfor %}
+  </div>
+  <p class="route-preview-wireguard" data-route-wireguard hidden>
+    {{ 'Когда WireGuard включён' if ru else 'When WireGuard is on' }}
+  </p>
+  <div class="route-preview-map" aria-hidden="true">
+    <div class="route-preview-sources">
+      <div class="route-preview-source" data-route-source="listed">
+        <div class="route-preview-marks">
+          {% for slug, title in route_services %}
+          <div class="route-preview-mark">
+            <img src="{{ url_for('static', filename='route-' ~ slug ~ '.svg') }}" alt="" width="22" height="22">
+            <span>{{ title }}</span>
+          </div>
+          {% else %}
+          <div class="route-preview-mark">{{ icon('grid', 19) }}<span>{{ 'Сайты' if ru else 'Sites' }}</span></div>
+          {% endfor %}
+        </div>
+        <span class="route-preview-hint">{{ 'Из умного списка' if ru else 'On the smart list' }}</span>
+      </div>
+      <div class="route-preview-source" data-route-source="regional">
+        <div class="route-preview-marks">
+          <div class="route-preview-mark">
+            <img src="{{ url_for('static', filename='route-by.svg') }}" alt="" width="22" height="22">
+            <span>{{ 'Беларусь' if ru else 'Belarus' }}</span>
+          </div>
+          <div class="route-preview-mark">
+            <img src="{{ url_for('static', filename='route-ru.svg') }}" alt="" width="22" height="22">
+            <span>{{ 'Россия' if ru else 'Russia' }}</span>
+          </div>
+        </div>
+        <span class="route-preview-hint">{{ 'IP в РБ/РФ вне списка' if ru else 'Local IPs outside the list' }}</span>
+      </div>
+      <div class="route-preview-source" data-route-source="other">
+        <div class="route-preview-marks">
+          <div class="route-preview-mark">{{ icon('globe', 19) }}<span>{{ 'Другие сайты' if ru else 'Other sites' }}</span></div>
+        </div>
+        <span class="route-preview-hint">{{ 'За пределами РБ/РФ' if ru else 'Beyond Belarus and Russia' }}</span>
+      </div>
+    </div>
+    <svg class="route-preview-lines" data-route-lines focusable="false" aria-hidden="true">
+      {% for source in ('listed', 'regional', 'other') %}
+      {% set source_index = loop.index0 %}
+      <g data-route-flow="{{ source }}">
+        <path fill="none" class="route-preview-track"/>
+        <path fill="none" class="route-preview-trail"/>
+        {% for packet in range(2) %}
+        <g class="route-preview-packet">
+          <circle r="6" opacity=".14" fill="currentColor"/>
+          <circle r="2.8" opacity=".92" fill="currentColor"/>
+          <circle r="1.1" fill="#ffffff"/>
+          <animateMotion dur="3.6s" begin="-{{ (source_index * 0.4 + packet * 1.8 + 0.2)|round(2) }}s" repeatCount="indefinite"/>
+        </g>
+        {% endfor %}
+      </g>
+      {% endfor %}
+    </svg>
+    <div class="route-preview-destinations">
+      <div class="route-preview-destination" data-route-destination="vpn">
+        {{ icon('shield', 17) }}<span>{{ 'Через VPN' if ru else 'Through VPN' }}</span>
+      </div>
+      <div class="route-preview-destination" data-route-destination="direct">
+        {{ icon('arrow', 17) }}<span>{{ 'Напрямую' if ru else 'Direct' }}</span>
+      </div>
+    </div>
+  </div>
+  <p class="route-preview-caption" id="routing-caption" data-route-caption role="status" aria-atomic="true">{{ tr('device_route_smart') }}</p>
+</section>

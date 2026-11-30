@@ -5,6 +5,8 @@ from flask import flash, redirect, request, url_for
 from ..access import access_status, set_user_paused
 from ..auth import admin_required
 from ..core import _lang, _wireguard_lock, app, load_users, mutate_users
+from ..device_labels import device_label
+from ..happ_peers import is_internal
 from ..i18n import t
 from ..payments import (
     effective_due_date,
@@ -13,7 +15,7 @@ from ..payments import (
     payment_price,
     payment_today,
 )
-from ..traffic import collect_traffic, load_traffic
+from ..traffic import collect_traffic, load_device_meta, load_traffic
 from ..ui import render_page
 from ..wireguard import delete_user, get_all_devices, get_device, get_user_devices
 
@@ -27,16 +29,19 @@ def traffic_page():
         pass
     traffic = load_traffic()
     month_key = datetime.now(UTC).strftime("%Y-%m")
-    all_devices = get_all_devices()
+    with _wireguard_lock:
+        all_devices = get_all_devices()
+        metadata = load_device_meta()
     rows = []
     total_rx = total_tx = 0
     for owner, device, wg_name in all_devices:
+        label = device_label(metadata[wg_name]) if wg_name in metadata else device
         monthly = traffic.get(wg_name, {}).get("monthly", {})
         current = monthly.get(month_key, {"rx": 0, "tx": 0})
         total_rx += current["rx"]
         total_tx += current["tx"]
         rows.append({
-            "owner": owner, "device": device, "wg_name": wg_name,
+            "owner": owner, "device": label, "wg_name": wg_name,
             "rx": current["rx"], "tx": current["tx"],
             "history": [
                 {"month": key, **monthly[key]}
@@ -241,7 +246,10 @@ def admin_devices():
     with _wireguard_lock:
         all_devices = get_all_devices()
         metadata = {name: get_device(name) or {} for _owner, _device, name in all_devices}
-        devices = [row for row in all_devices if not metadata[row[2]].get('happ_transport_internal')]
+        devices = [
+            (owner, device_label(metadata[name]) if metadata[name] else device, name)
+            for owner, device, name in all_devices if not is_internal(metadata[name])
+        ]
         return render_page(
             "all_devices.html", "ui_all_devices", devices=devices,
             owner_status={name: access_status(user) for name, user in load_users().items()},

@@ -1,8 +1,11 @@
 {% extends 'base.html' %}
 {% from 'components.html' import flashes with context %}
+{% from 'mobile_shell.html' import install_control with context %}
 {% block content %}
-<section class="auth-story"><a class="brand" href="{{ url_for('login') }}"><span class="brand-mark">{{ icon('shield', 25) }}</span><span>WG Panel<small>WIREGUARD MANAGER</small></span></a><div class="auth-story-content"><span class="eyebrow">PERSONAL VPN, SIMPLIFIED</span><h2>{{ tr('ui_auth_hero') }}</h2><p>{{ tr('ui_auth_intro') }}</p><div class="connection-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><span class="art-node node-phone">{{ icon('phone', 27) }}</span><span class="art-node node-laptop">{{ icon('laptop', 29) }}</span><span class="art-node node-router">{{ icon('router', 27) }}</span><span class="art-shield">{{ icon('shield', 55) }}</span></div><ul class="auth-features">{% for n in [1,2,3] %}<li>{{ icon('check', 17) }}{{ tr('ui_auth_feature' ~ n) }}</li>{% endfor %}</ul></div><span class="auth-story-footer">WireGuard · WG Panel</span></section>
-<section class="auth-form-side"><div class="auth-card">
+<section class="auth-story"><a class="brand" href="{{ url_for('login') }}"><span class="brand-mark">{{ icon('shield', 25) }}</span><span>Kabagun VPN</span></a><div class="auth-story-content"><h2>{{ tr('ui_auth_hero') }}</h2><p>{{ tr('ui_auth_intro') }}</p><div class="connection-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><span class="art-node node-phone">{{ icon('phone', 27) }}</span><span class="art-node node-laptop">{{ icon('laptop', 29) }}</span><span class="art-node node-router">{{ icon('router', 27) }}</span><span class="art-shield">{{ icon('shield', 55) }}</span></div></div></section>
+<section class="auth-form-side">
+  {% include 'pwa_notice.html' %}
+  <div class="auth-card">
   <span class="auth-symbol">{{ icon('clock' if mode == 'pending' else 'key' if mode in ['forgot','reset'] else 'lock', 25) }}</span>
   <p class="eyebrow">{{ tr('auth_secure' if mode == 'login' else 'auth_create' if mode == 'register' else 'auth_recovery' if mode in ['forgot','reset'] else 'ui_pending') }}</p>
   <h1>{{ title }}</h1>
@@ -24,5 +27,6 @@
   </form>
   {% if mode == 'login' %}<p class="auth-bottom">{{ tr('ui_no_account') }} <a href="{{ url_for('register') }}">{{ tr('login_create') }}</a></p>{% else %}<a class="back-link auth-bottom" href="{{ url_for('login') }}">{{ icon('back', 17) }}{{ tr('reg_back') }}</a>{% endif %}
   {% endif %}
+  {{ install_control() }}
 </div><div class="auth-footnote">{{ icon('shield', 15) }}{{ tr('ui_brand_sub') }}</div></section>
 {% endblock %}

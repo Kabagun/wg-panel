@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 import pytest
+from test_dashboard import DashboardHTML
+from test_happ_modes_ui import assert_three_readonly_routes
 from test_happ_routes import (  # noqa: F401
     ADMIN,
     CLASSIC,
@@ -56,7 +58,9 @@ def test_single_subscription_link_opens_device_without_login_or_an_account_sessi
     assert details.status_code == 200
     text = details.get_data(as_text=True)
     assert 'Kabagun VPN' in text and 'Подключите устройство' in text
-    assert 'AI и другие сервисы из списка администратора' in text
+    assert 'data-pwa-notice' in text and 'data-pwa-install' in text
+    assert 'rel="manifest" href="/manifest.webmanifest"' in text
+    assert_three_readonly_routes(DashboardHTML(text), 'ru')
     assert 'Беларуси и России' in text and 'ПОМЕСЯЧНЫЙ УЧЁТ' in text
     assert 'Не передавайте ссылку и QR' in text
     assert PRIVATE not in text and FOREIGN not in text

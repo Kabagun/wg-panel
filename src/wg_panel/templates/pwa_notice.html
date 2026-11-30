@@ -1,0 +1,12 @@
+<aside class="pwa-install-notice" data-pwa-notice aria-labelledby="pwa-install-heading" hidden>
+  <img class="pwa-notice-logo" src="{{ url_for('static', filename='pwa-icon-192.png') }}" width="36" height="36" alt="">
+  <div>
+    <h2 id="pwa-install-heading">{{ tr('pwa_install_notice') }}</h2>
+    <p class="pwa-notice-hint" data-pwa-ios-tip hidden>{{ tr('pwa_ios_quick_install') }}</p>
+    <div class="pwa-notice-actions">
+      <a class="pwa-notice-guide" href="{{ url_for('pwa_install') }}" data-pwa-fallback>{{ tr('pwa_install_guide_link') }}{{ icon('arrow', 14) }}</a>
+      <button type="button" class="button secondary" data-pwa-prompt hidden>{{ tr('pwa_install_action') }}</button>
+    </div>
+  </div>
+  <button type="button" class="pwa-notice-dismiss" data-pwa-dismiss>{{ tr('pwa_later') }}</button>
+</aside>

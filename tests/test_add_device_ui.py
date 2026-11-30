@@ -77,50 +77,110 @@ def enable_member(runtime):
     runtime.eligible.add(core.load_users()["alice"]["account_id"])
 
 
+def picker_radios(nodes):
+    return {
+        node["attrs"]["value"]: node["attrs"] for node in nodes
+        if node["tag"] == "input" and node["attrs"].get("name") == "client_app"
+        and node["attrs"].get("type") == "radio"
+    }
+
+
 @pytest.mark.parametrize("available", [False, True])
 @pytest.mark.parametrize("lang", ["en", "ru"])
 def test_first_step_shows_only_available_accessible_choices_and_creates_nothing(runtime, available, lang):
     if available:
         enable_member(runtime)
-    response = browser().get("/add", headers={"Accept-Language": lang})
+    client = browser()
+    before = traffic.load_device_meta()
+    response = client.get("/add", headers={"Accept-Language": lang})
     assert response.status_code == 200
-    page = DashboardHTML(response.get_data(as_text=True))
-    cards = page.with_class("vpn-choice-card")
-    assert len(cards) == (2 if available else 1)
-    classic, = page.with_class("vpn-choice-wireguard")
-    assert classic["tag"] == "a" and classic["attrs"]["href"] == "/add?client_app=wireguard"
-    assert t("vpn_classic_title", lang) in classic["text"]
-    if available:
-        modern, = page.with_class("vpn-choice-happ")
-        assert t("vpn_happ_title", lang) in modern["text"]
-        assert modern["tag"] == "a"
-        assert modern["attrs"]["href"] == "/add?client_app=happ"
-    else:
-        assert not page.with_class("vpn-choice-happ")
-        assert t("vpn_happ_title", lang) not in response.get_data(as_text=True)
-    for card in cards:
-        assert "onclick" not in card["attrs"]
-        assert not [node for node in page.within(card) if node["tag"] in {"a", "button", "input"}]
-        assert any(node["attrs"].get("id") == card["attrs"]["aria-labelledby"]
-                   for node in page.within(card))
-    assert not [node for node in page.nodes if node["attrs"].get("name") == "device"]
+    body = response.get_data(as_text=True)
+    assert 'href="/static/connection-choice.css"' in body
+    page = DashboardHTML(body)
+    form, = page.with_class("vpn-picker")
+    workspace, = page.with_class("vpn-picker-workspace")
+    assert t("picker_intro" if available else "picker_wireguard_only_intro", lang) in workspace["text"]
+    assert form["tag"] == "form" and form["attrs"]["method"] == "get"
+    assert form["attrs"]["action"] == "/add" and form["attrs"]["autocomplete"] == "off"
+    assert "picker_" not in form["text"]
+    fieldset, = [node for node in page.within(form) if node["tag"] == "fieldset"]
+    legend, = [node for node in page.within(fieldset) if node["tag"] == "legend"]
+    assert legend["text"] == t("happ_client_choice", lang)
+    radios = picker_radios(page.within(fieldset))
+    assert set(radios) == ({"wireguard", "happ"} if available else {"wireguard"})
+    assert all("checked" not in attrs for attrs in radios.values())
+    continuations = {node["attrs"]["data-continue"]: node["text"]
+                     for node in page.within(form) if "data-continue" in node["attrs"]}
+    assert set(continuations) == set(radios)
+    for method, attrs in radios.items():
+        label, = [node for node in page.within(fieldset) if node["tag"] == "label"
+                  and node["attrs"].get("for") == attrs["id"]]
+        identified = {node["attrs"]["id"]: node["text"] for node in page.within(label)
+                      if "id" in node["attrs"]}
+        assert [identified[key] for key in attrs["aria-labelledby"].split()] == [
+            "Happ" if method == "happ" else "WireGuard", t(f"picker_{method}_outcome", lang),
+        ]
+        detail, = [node for node in page.within(fieldset)
+                   if node["attrs"].get("id") == attrs["aria-controls"]]
+        assert detail["tag"] == "section"
+        if available:
+            assert attrs["aria-controls"] == "routing-preview"
+            assert page.nodes.index(detail) < page.nodes.index(page.with_class("vpn-picker-submit")[0])
+        else:
+            assert t("picker_wireguard_detail", lang) in detail["text"]
+        assert detail["ancestors"][-1] is fieldset
+        assert page.nodes.index(detail) > page.nodes.index(label)
+        assert t(f"picker_{method}_detail", lang) not in label["text"]
+        assert continuations[method] == t(f"picker_{method}_continue", lang)
+        assert "required" in attrs
+        step_two = client.get(form["attrs"]["action"], query_string={"client_app": method})
+        assert step_two.status_code == 200
+        assert f'<input type="hidden" name="client_app" value="{method}">' in step_two.get_data(as_text=True)
+    button, = page.with_class("vpn-picker-submit")
+    assert button["attrs"]["type"] == "submit" and button in page.within(form)
+    idle, = page.with_class("vpn-picker-placeholder")
+    assert idle["attrs"]["type"] == "button" and "disabled" in idle["attrs"]
+    guides = page.with_class("happ-modes-guide")
+    assert len(guides) == int(available)
+    if guides:
+        assert guides[0] in page.within(form)
+        assert page.nodes.index(guides[0]) > page.nodes.index(button)
+    assert not page.with_class("vpn-download-panel")
+    if not available:
+        assert "Happ" not in form["text"]
+    assert not {"device", "csrf_token"} & {node["attrs"].get("name") for node in page.within(form)}
+    fresh = DashboardHTML(client.get("/add?", headers={"Accept-Language": lang}).get_data(as_text=True))
+    assert all("checked" not in attrs for attrs in picker_radios(fresh.nodes).values())
+    assert not fresh.with_class("vpn-name-workspace")
+    assert traffic.load_device_meta() == before
     assert not runtime.calls
 
 
 @pytest.mark.parametrize("client_app", ["wireguard", "happ"])
-def test_second_step_preserves_selected_method_with_versioned_post_form(runtime, client_app):
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_second_step_preserves_selected_method_with_versioned_post_form(runtime, client_app, lang):
     enable_member(runtime)
-    response = browser().get("/add?client_app=" + client_app)
+    response = browser().get("/add?client_app=" + client_app, headers={"Accept-Language": lang})
     assert response.status_code == 200
     page = DashboardHTML(response.get_data(as_text=True))
     form, = [node for node in page.nodes if node["tag"] == "form"
              and node["attrs"].get("action") == "/add"]
     assert form["attrs"]["method"] == "post"
+    assert "picker_" not in form["text"]
     fields = {node["attrs"].get("name"): node["attrs"] for node in page.within(form)
               if node["tag"] == "input"}
     assert fields["client_app"]["type"] == "hidden" and fields["client_app"]["value"] == client_app
     assert fields["csrf_token"]["value"] == "synthetic-csrf"
     assert "required" in fields["device"]
+    help_text, = [node for node in page.within(form)
+                  if node["attrs"].get("id") == fields["device"]["aria-describedby"]]
+    assert help_text["text"] == t("picker_name_hint", lang)
+    assert all(token in help_text["text"] for token in ("a–z", "-", "_"))
+    assert fields["device"]["placeholder"] == "my-phone"
+    assert fields["device"]["title"] == t("picker_name_rule", lang)
+    assert fields["device"]["maxlength"] == "64"
+    button, = [node for node in page.within(form) if node["tag"] == "button"]
+    assert button["text"] == t(f"picker_create_{client_app}", lang)
     assert page.with_class("back-link")[0]["attrs"]["href"] == "/add"
     assert not runtime.calls
 
@@ -270,36 +330,31 @@ def test_family_account_can_choose_all_happ_modes_without_changing_dns_policy(ru
     enable_member(runtime)
     account_policy.save_account_policies({"alice": {"safe_internet_locked": True}})
     page = DashboardHTML(browser().get("/add", headers={"Accept-Language": "ru"}).get_data(as_text=True))
-    modern, = page.with_class("vpn-choice-happ")
-    assert t("vpn_happ_modes", "ru") in modern["text"]
     detail = browser().get("/add?client_app=happ",headers={'Accept-Language':'ru'}).get_data(as_text=True)
-    assert t('happ_modes_family_dns','ru') in detail
-    for key in ('happ_mode_all','happ_mode_custom','happ_mode_by_ru_direct'):
-        assert t(key,'ru') in detail
+    assert t("device_dns_family", "ru") in page.with_class("vpn-picker")[0]["text"]
+    guide, = page.with_class("happ-modes-guide")
+    assert t("picker_happ_detail", "ru") in guide["text"]
+    for key in ("device_route_all", "device_route_regional", "device_route_smart"):
+        assert t(key, "ru") in guide["text"]
     assert 'name="safe_internet"' not in detail
     assert account_policy.load_account_policies() == {'alice':{'safe_internet_locked':True}}
 
 
-@pytest.mark.parametrize("available", [False,True])
-def test_official_platform_links_follow_availability_and_separate_legacy_windows(runtime, available):
+@pytest.mark.parametrize("available", [False, True])
+def test_chooser_and_name_form_do_not_offer_installation_before_creation(runtime, available):
     if available:
         enable_member(runtime)
-    page = DashboardHTML(browser().get("/add").get_data(as_text=True))
-    links = {node["attrs"]["href"]: node for node in page.nodes if node["tag"] == "a"}
-    assert "https://www.wireguard.com/install/" in links
-    for architecture in ("amd64", "x86"):
-        link = links[f"https://download.wireguard.com/windows-client/wireguard-{architecture}-0.5.3.msi"]
-        assert "Windows 7" in link["text"] and "0.5.3" in link["text"]
-    for url in (
-        "https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe",
-        "https://apps.apple.com/us/app/happ-proxy-utility/id6504287215",
-        "https://play.google.com/store/apps/details?id=com.happproxy", "https://happ.info/",
-    ):
-        assert (url in links) is available
-    for url, link in links.items():
-        if url.startswith("https://"):
-            assert link["attrs"]["target"] == "_blank"
-            assert {"noopener", "noreferrer"} <= set(link["attrs"]["rel"].split())
+    client = browser()
+    page = DashboardHTML(client.get("/add").get_data(as_text=True))
+    pages = [page]
+    for method in picker_radios(page.nodes):
+        response = client.get("/add", query_string={"client_app": method})
+        pages.append(DashboardHTML(response.get_data(as_text=True)))
+    for document in pages:
+        workspace, = document.with_class("vpn-create-workspace")
+        for node in document.within(workspace):
+            for attribute in ("href", "action", "formaction"):
+                assert node["attrs"].get(attribute, "") in {"", "/add", "/dashboard"}
 
 
 def test_owner_happ_dashboard_link_redirect_and_internal_children_are_private(runtime):
@@ -330,7 +385,8 @@ def test_closed_account_keeps_existing_happ_device_type_and_hides_only_creation_
     assert '/device/alice-happ/happ/bundle/download' in links
     assert '/device/alice-happ/download' not in links
     assert '/device/alice-transport' not in links
-    assert not DashboardHTML(client.get('/add').get_data(as_text=True)).with_class('vpn-choice-happ')
+    picker = DashboardHTML(client.get('/add').get_data(as_text=True))
+    assert set(picker_radios(picker.nodes)) == {"wireguard"}
 
 
 @pytest.mark.parametrize("username", [None, "pending"])
@@ -338,7 +394,7 @@ def test_creation_steps_require_an_approved_session(runtime, username):
     client = browser(username)
     response = client.get("/add")
     assert response.status_code == (302 if username is None else 200)
-    assert "vpn-choice-card" not in response.get_data(as_text=True)
+    assert "vpn-picker" not in response.get_data(as_text=True)
     assert not runtime.calls
 
 
@@ -348,22 +404,24 @@ def test_real_rollout_api_controls_member_choice(runtime, monkeypatch):
     monkeypatch.setitem(app.config, "HAPP_ROLLOUT_ENABLED", False)
     client = browser()
     before = DashboardHTML(client.get("/add").get_data(as_text=True))
-    assert not before.with_class("vpn-choice-happ")
+    assert set(picker_radios(before.nodes)) == {"wireguard"}
     assert client.get("/add?client_app=happ").status_code == 403
     monkeypatch.setitem(app.config, "HAPP_ROLLOUT_ENABLED", True)
     after = DashboardHTML(client.get("/add").get_data(as_text=True))
-    assert after.with_class("vpn-choice-happ")[0]["tag"] == "a"
+    assert set(picker_radios(after.nodes)) == {"wireguard", "happ"}
     assert client.get("/add?client_app=happ").status_code == 200
 
 
-def test_member_happ_detail_has_owner_actions_without_admin_or_private_source_links(runtime):
+@pytest.mark.parametrize("section", ["connect", "modes", "settings"])
+def test_member_happ_detail_has_owner_actions_without_admin_or_private_source_links(runtime, section):
     enable_member(runtime)
-    with app.test_request_context("/device/alice-happ/happ"):
+    with app.test_request_context(f"/device/alice-happ/happ?section={section}"):
         session.update(user="alice", account_id=core.load_users()["alice"]["account_id"],
                        session_version=1, _csrf_token="synthetic-csrf")
         page = render_page(
             "happ_device.html", "happ_title", lang="ru",
-            device={"device": "phone", "safe_internet": False}, wg_name="alice-happ", mode="custom",
+            device={"device": "phone", "owner": "alice", "safe_internet": False},
+            wg_name="alice-happ", mode="custom",
             modes=[{"id": "custom", "title_key": "happ_mode_custom", "enabled": True}],
             proxy_rules=["domain:example.org"], rules_text="example.org", rules_revision="a" * 64,
             config_json='{"remarks":"synthetic"}', subscription_url="https://vpn.example.org/sub",
@@ -375,8 +433,13 @@ def test_member_happ_detail_has_owner_actions_without_admin_or_private_source_li
             shared_rules_publication={"status": "error"},
         )
     assert 'class="back-link" href="/dashboard"' in page
-    assert 'HAPP · ' + t('happ_pilot_badge','ru') in page
+    document = DashboardHTML(page)
+    header, = document.with_class("device-heading")
+    assert "HAPP" in header["text"] and t("happ_pilot_badge", "ru") not in header["text"]
     assert 'href="/admin/' not in page and 'action="/account/happ-rules"' not in page
     assert "private-repo" not in page
-    assert 'action="/device/alice-happ/happ/rotate"' in page
-    assert 'href="/device/alice-happ/delete/confirm"' in page
+    for settings in document.with_class("happ-settings"):
+        assert all(node["attrs"].get("href") != "/happ/requests" for node in document.within(settings))
+    assert ('href="happ://add/https://vpn.example.org/sub"' in page) is (section == "connect")
+    assert ('action="/device/alice-happ/happ/rotate"' in page) is (section != "connect")
+    assert ('href="/device/alice-happ/delete/confirm"' in page) is (section != "connect")

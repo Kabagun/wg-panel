@@ -1,0 +1,139 @@
+.device-workspace:has(.device-tabs) { max-width: 920px; }
+.device-tabs {
+  display: flex;
+  gap: clamp(10px, 3vw, 28px);
+  margin: 4px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.device-tabs a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 4px 2px;
+  margin-bottom: -1px;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+.device-tabs a[aria-current="page"] { border-color: var(--blue); color: var(--blue-hover); }
+.device-tabs a:hover { color: var(--blue-hover); }
+.device-workspace .device-setup-panel { padding: 0; }
+.setup-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: clamp(10px, 2vw, 18px);
+  align-items: start;
+  padding: clamp(16px, 2.4vw, 26px);
+}
+.setup-step + .setup-step { border-top: 1px solid var(--line); }
+.device-scan {
+  display: grid; align-content: center; justify-items: center; gap: 12px;
+  margin: 0; padding: 20px; border-top: 1px solid var(--line);
+  background: #f8faff; border-radius: 0 0 var(--radius) var(--radius);
+  text-align: center;
+}
+.device-scan figcaption { display: grid; gap: 4px; max-width: 32ch; }
+.device-scan strong { color: var(--ink); font-weight: 650; font-size: 16px; }
+.device-scan span { color: var(--muted); font-size: 14px; line-height: 1.45; }
+.device-scan img { display: block; width: min(100%, 224px); height: auto; background: white; border-radius: 8px; }
+.setup-number {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--blue-soft);
+  color: var(--blue-hover);
+  font-size: 14px;
+  font-weight: 700;
+}
+.setup-step-body { min-width: 0; }
+.setup-step-body h2 { margin: 2px 0 10px; font-size: clamp(17px, 2vw, 20px); line-height: 1.3; }
+.setup-step-body > p { margin: 0 0 10px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.setup-actions, .setup-secondary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.setup-actions > .button { min-height: 44px; max-width: 100%; white-space: normal; }
+.installer-system { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 2px 0 10px; }
+.installer-system label { margin: 0; font-size: 14px; color: var(--muted); }
+.installer-system select { width: auto; max-width: 100%; min-height: 44px; padding-block: 4px; font-size: 16px; }
+.installer-system [hidden] { display: none; }
+.installer-downloads > a { gap: 6px; color: var(--blue-hover); text-decoration: underline; text-underline-offset: 3px; }
+.installer-downloads > a > svg { flex: none; }
+/* Keep each installer in the same full-width slot when client hints arrive. */
+.installer-downloads .device-app-download.button {
+  gap: 8px; min-height: 44px; padding: 9px 16px; text-decoration: none;
+  border-color: var(--line); font-size: 14px; justify-content: center;
+}
+.windows-downloads {
+  display: grid; justify-items: start; grid-template-columns: minmax(0, 1fr);
+  min-height: 44px; gap: 6px;
+}
+.windows-downloads > [hidden], .windows-downloads[data-happ-arch-auto] > p,
+:root[data-happ-windows-architecture=pending] .windows-downloads[data-happ-arch-auto] > a,
+:root[data-happ-windows-architecture=unsupported] .windows-downloads[data-happ-arch-auto] > a,
+:root[data-happ-windows-architecture=x64] .windows-downloads[data-happ-arch-auto] > [data-happ-installer=arm64],
+:root[data-happ-windows-architecture=arm64] .windows-downloads[data-happ-arch-auto] > [data-happ-installer=x64] {
+  display: none;
+}
+.windows-downloads > p { align-self: center; margin: 0; color: var(--muted); font-size: 14px; }
+:root[data-happ-windows-architecture=unsupported] .windows-downloads[data-happ-arch-auto] > p { display: block; }
+@media (max-width: 600px) {
+  .installer-downloads .device-app-download.button { width: 100%; }
+}
+.legacy-installers { flex: 1 0 100%; min-width: 0; }
+.legacy-installers summary { width: fit-content; cursor: pointer; color: var(--blue-hover); }
+.legacy-installers summary, .legacy-installers a, .installer-downloads > a:not(.button) { align-content: center; min-height: 44px; font-size: 14px; }
+.legacy-installers a, .installer-downloads > a:not(.button) { display: inline-flex; align-items: center; }
+.legacy-installers div { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.installer-hint { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+.phone-setup-guide { min-width: 0; margin: 0; padding: 4px 16px 8px; }
+.device-setup-panel:has(> .phone-setup-guide) .device-scan { border-end-start-radius: 0; }
+.phone-setup-guide summary {
+  display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 44px;
+  color: var(--blue-hover); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none;
+}
+.phone-setup-guide summary::-webkit-details-marker { display: none; }
+.phone-setup-guide summary svg { flex: none; transform: rotate(90deg); }
+.phone-setup-guide[open] summary svg { transform: rotate(-90deg); }
+.phone-setup-guide ol { margin: 0; padding-inline-start: 22px; max-width: 58ch; }
+.phone-setup-guide li + li { margin-top: 6px; }
+.setup-secondary > a, .setup-secondary > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--blue-hover);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+@media (max-width: 500px) {
+  .device-tabs { gap: 6px; margin-bottom: 14px; }
+  .device-tabs a { flex: 1; font-size: 14px; }
+  .setup-step { padding: 15px; grid-template-columns: 24px minmax(0, 1fr); gap: 6px 10px; }
+  .setup-number { width: 24px; height: 24px; border-radius: 7px; }
+  .setup-step-body { display: contents; }
+  .setup-step .setup-step-body > h2 { align-self: center; margin: 0; }
+  .setup-step-body > :not(h2) { grid-column: 1 / -1; }
+  .wg-profile-step:first-child .setup-step-body > h2 { grid-column: 1 / -1; }
+  .setup-step-body > p { margin: 0; }
+  .setup-step .setup-actions { gap: 4px 10px; }
+}
+@container member-page (min-width: 690px) {
+  .device-setup-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, .56fr); }
+  .device-setup-panel .setup-step { grid-column: 1; }
+  .device-setup-panel .device-scan {
+    grid-column: 2; grid-row: 1 / span 2; align-content: start; padding-block-start: clamp(16px, 2.4vw, 26px); border-top: 0; border-left: 1px solid var(--line);
+    border-radius: 0 var(--radius) var(--radius) 0;
+  }
+  .device-setup-panel:has(> .phone-setup-guide) .device-scan { grid-row: 1 / span 3; }
+  .device-setup-panel > .phone-setup-guide {
+    grid-column: 1;
+    grid-row: 3;
+    padding: 0 clamp(16px, 2.4vw, 26px) 16px;
+  }
+}

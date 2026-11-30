@@ -64,3 +64,22 @@
 <section class="setup-guide"><div class="section-heading"><div><h2>{{ tr('ui_guide') }}</h2><p>{{ tr('ui_guide_sub') }}</p></div><span class="guide-icon">{{ icon('globe', 25) }}</span></div><div class="guide-steps">{% for n in [1, 2, 3] %}<div class="guide-step"><span class="step-number">0{{ n }}</span><div><h3>{% if n == 1 %}<a href="https://www.wireguard.com/install/" target="_blank" rel="noopener">{{ tr('ui_step1') }} ↗</a>{% else %}{{ tr('ui_step' ~ n) }}{% endif %}</h3><p>{{ tr('ui_step' ~ n ~ '_sub') }}</p></div></div>{% endfor %}</div></section>
 {% endmacro %}
 {% macro deletion_badge() %}<span class="tag deletion-protected-badge">{{ icon('lock', 14) }}{{ tr('delete_protected_badge') }}</span>{% endmacro %}
+
+{% macro device_rename(label, wg_name, mode=none) %}
+{% if rename_revision|default(none) %}
+<details class="device-rename" data-device-rename{% if request.args.get('rename') == '1' %} open{% endif %}>
+  <summary class="button secondary small">{{ tr('device_rename_action') }}{{ icon('chevron', 14) }}</summary>
+  <form class="device-rename-form" method="post" action="{{ url_for('rename_device', wg_name=wg_name) }}">
+    {{ csrf() }}
+    <input type="hidden" name="rename_revision" value="{{ rename_revision }}">
+    {% if mode %}<input type="hidden" name="mode" value="{{ mode }}">{% endif %}
+    <label for="device-rename-label">{{ tr('ui_device_name') }}</label>
+    <input id="device-rename-label" type="text" name="display_label" value="{{ label }}" dir="auto" maxlength="{{ rename_label_limit }}" autocomplete="off" required>
+    <div class="device-rename-actions">
+      <button type="submit" class="button primary small">{{ tr('ui_save') }}</button>
+      <button type="reset" class="button secondary small" hidden>{{ tr('ui_cancel') }}</button>
+    </div>
+  </form>
+</details>
+{% endif %}
+{% endmacro %}
