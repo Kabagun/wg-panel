@@ -97,7 +97,7 @@
     </div>
   </div>
   <p class="route-preview-caption" id="routing-caption" data-route-caption role="status" aria-atomic="true">{{ 'Все сайты открываются напрямую. Выберите приложение выше, чтобы посмотреть, что изменится.' if ru else 'All sites connect directly. Choose an app above to see what changes.' }}</p>
-  {% if can_choose_happ|default(true) %}
+  {% if can_choose_happ|default(true) and preview_client|default('happ') == 'happ' %}
   <aside class="route-preview-hotspot">
     {{ icon('laptop', 20) }}
     <div>

@@ -282,7 +282,8 @@ def test_tour_examples_are_read_only_and_work_at_quota(runtime):
             assert {a["data-route-mode"] for a in attrs if "data-route-mode" in a} == {"smart", "all", "region"}
             forward, = [a["href"] for a in attrs if "data-tour-forward" in a]
             assert forward == f"/tour/example?screen={other}-{'name' if stage == 'compare' else 'compare'}"
-            assert any(a.get("src") == "/static/happ-hotspot-profiles.png" for a in attrs)
+            assert bool(doc.with_class("route-preview-hotspot")) == (kind == "happ")
+            assert any(a.get("src") == "/static/happ-hotspot-profiles.png" for a in attrs) == (kind == "happ")
     assert client.get("/tour/example?screen=invalid").status_code == 404
     assert client.post("/tour/example", data={"csrf_token": "synthetic-csrf"}).status_code == 405
     assert traffic.load_device_meta() == before and not runtime.calls

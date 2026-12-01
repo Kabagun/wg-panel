@@ -40,7 +40,7 @@
       {% set preview_client = client %}
       {% set route_services = [('claude', 'Claude'), ('chatgpt', 'ChatGPT'), ('spotify', 'Spotify')] %}
       {% include 'route_preview.html' %}
-      <noscript><p>{{ tr('picker_' ~ client ~ '_detail') }} {{ tr('device_hotspot_hint') }}</p></noscript>
+      <noscript><p>{{ tr('picker_' ~ client ~ '_detail') }}{% if happ %} {{ tr('device_hotspot_hint') }}{% endif %}</p></noscript>
     </div>
   </div>
   {% set comparing = screen.endswith('-compare') %}

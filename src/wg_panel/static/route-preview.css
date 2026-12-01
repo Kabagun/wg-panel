@@ -329,7 +329,8 @@
   top: 50%;
 }
 
-.route-preview[data-route-mode="idle"] :is(.route-preview-hotspot, .route-preview-hint) {
+.route-preview[data-route-mode="idle"] .route-preview-hint,
+.route-preview:is([data-route-mode="idle"], [data-route-mode="wireguard"]) .route-preview-hotspot {
   display: none;
 }
 
