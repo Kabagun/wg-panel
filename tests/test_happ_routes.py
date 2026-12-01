@@ -359,6 +359,49 @@ def test_vless_bundle_pairs_wireguard_and_forwards_os_dns(runtime, monkeypatch):
     assert browser().get(f'/device/{PILOT}/happ/bundle/download').get_json() == bundle
 
 
+def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch):
+    from wg_panel import happ_runtime, happ_subscription_profiles
+    from test_happ_transports import VLESS
+
+    monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
+        {'id': 'vless-reality', 'title': 'VLESS', 'available': True}])
+    monkeypatch.setattr(happ_runtime, 'client_settings',
+                        lambda _device, selected: VLESS if selected == 'vless-reality' else {})
+    browser_client = browser(None)
+    target_url = subscription(PILOT, 'bundle')
+    sibling_url = subscription(SECOND, 'bundle')
+    initial = browser_client.get(target_url)
+    sibling = browser_client.get(sibling_url)
+    assert initial.status_code == sibling.status_code == 200
+    nonce = wireguard.get_device(PILOT)['happ_subscription_nonce']
+    trial = runtime.data / happ_subscription_profiles.XRAY_DNS_TRIAL
+    trial.write_text(hashlib.sha256(nonce.encode('ascii')).hexdigest(), encoding='ascii')
+
+    enabled = browser_client.get(target_url)
+    assert enabled.status_code == 200
+    prefix = 'happ://routing/onadd/'
+    before_routing = json.loads(base64.b64decode(initial.headers['routing'].removeprefix(prefix)))
+    trial_routing = json.loads(base64.b64decode(enabled.headers['routing'].removeprefix(prefix)))
+    assert before_routing['DomainStrategy'] == 'AsIs'
+    assert trial_routing == {**before_routing, 'DomainStrategy': 'IPOnDemand'}
+    assert enabled.headers['announce'] == initial.headers['announce']
+    *regular, profile = enabled.get_json()
+    assert regular == initial.get_json()
+    assert profile['remarks'] == '🧪 Умный VPN · DNS Xray'
+    assert profile['dns']['servers'] == ['1.1.1.1', '8.8.8.8']
+    assert profile['routing']['rules'][1] == {
+        'type': 'field', 'outboundTag': 'dns-out', 'port': '53', 'network': 'tcp,udp'}
+    assert profile['routing']['domainStrategy'] == 'AsIs'
+    happ_subscription_profiles._use_system_dns(profile)
+    assert {**profile, 'remarks': regular[0]['remarks'], 'meta': regular[0]['meta']} == regular[0]
+    assert browser_client.get(sibling_url).data == sibling.data
+
+    trial.write_bytes(trial.read_bytes() + b'\n\njunk')
+    assert browser_client.get(target_url).data == initial.data
+    trial.unlink()
+    assert browser_client.get(target_url).data == initial.data
+
+
 def test_geosite_trial_appends_only_to_selected_subscription_and_advances_revision(runtime, monkeypatch):
     from wg_panel import happ_geosite_pilot as trial
 
