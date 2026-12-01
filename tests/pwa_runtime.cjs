@@ -22,6 +22,7 @@ function startWorker({ poison = false } = {}) {
     ["wg-panel-pwa-v5", new Map([[absolute("/static/pwa.css"), "previous phone illustrations"]])],
     ["wg-panel-pwa-v6", new Map([[absolute("/static/pwa.css"), "old install banner"]])],
     ["wg-panel-pwa-v7", new Map([[absolute("/pwa/offline"), "previous light offline page"]])],
+    ["wg-panel-pwa-v8", new Map([[absolute("/pwa/offline"), "previous dark offline page"]])],
     ["other-app-cache", new Map([[absolute("/dashboard"), "unrelated private dashboard"]])],
   ]);
   const downloads = [];
@@ -76,7 +77,7 @@ async function testWorker() {
   const worker = startWorker();
   await worker.waitFor("install");
   assert.equal(worker.downloads.length, 4);
-  const cache = worker.cacheData.get("wg-panel-pwa-v8");
+  const cache = worker.cacheData.get("wg-panel-pwa-v9");
   assert.deepEqual([...cache.keys()].sort(), [
     absolute("/pwa/offline"), absolute("/static/cabinet-admin-auth.css"),
     absolute("/static/favicon.svg"), absolute("/static/pwa.css"),
@@ -88,13 +89,14 @@ async function testWorker() {
 
   const poisoned = startWorker({ poison: true });
   await assert.rejects(poisoned.waitFor("install"), /Unexpected public offline asset response/);
-  assert.equal(poisoned.cacheData.has("wg-panel-pwa-v8"), false);
+  assert.equal(poisoned.cacheData.has("wg-panel-pwa-v9"), false);
+  assert.equal(poisoned.cacheData.get("wg-panel-pwa-v8").get(absolute("/pwa/offline")), "previous dark offline page");
   assert.equal(poisoned.cacheData.get("wg-panel-pwa-v7").get(absolute("/pwa/offline")), "previous light offline page");
   assert.equal(poisoned.cacheData.get("wg-panel-pwa-v5").get(absolute("/static/pwa.css")), "previous phone illustrations");
   assert.equal(poisoned.cacheData.get("wg-panel-pwa-v4").get(absolute("/static/pwa.css")), "previous guide styles");
 
   await worker.waitFor("activate");
-  assert.deepEqual([...worker.cacheData.keys()], ["other-app-cache", "wg-panel-pwa-v8"]);
+  assert.deepEqual([...worker.cacheData.keys()], ["other-app-cache", "wg-panel-pwa-v9"]);
   assert.equal(worker.state.claimed, true);
 
   for (const status of [200, 302, 401, 403, 503]) {

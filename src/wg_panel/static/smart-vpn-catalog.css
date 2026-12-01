@@ -202,3 +202,30 @@ body:has(.smart-proposal-dialog[open]) {
   color: var(--muted);
   font-size: 12px;
 }
+
+@media (prefers-color-scheme: light) {
+  .smart-catalog-mark:has(img) {
+    border-color: #243650;
+    background: #243650;
+  }
+
+  .smart-catalog-group > summary:hover .smart-catalog-group-copy strong {
+    color: var(--blue);
+  }
+
+  .smart-proposal-dialog {
+    box-shadow: 0 20px 65px #1c29404d;
+  }
+
+  .smart-proposal-dialog::backdrop {
+    background: #1726418c;
+  }
+
+  .smart-request-form .smart-proposal-field-error {
+    color: #9d2c3a;
+  }
+
+  .smart-request-form [aria-invalid="true"] {
+    border-color: #9d2c3a;
+  }
+}

@@ -10,13 +10,12 @@
     const buttons = Array.from(modes.querySelectorAll("button[data-route-mode]"));
     const wireguardHint = preview.querySelector("[data-route-wireguard]");
     const caption = preview.querySelector("[data-route-caption]");
-    const motion = preview.querySelector("[data-route-motion]");
-    const playIcon = motion.querySelector("[data-route-play]");
-    const pauseIcon = motion.querySelector("[data-route-pause]");
+    const vpnSwitch = preview.querySelector("[data-route-switch]");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const supportsMotion = typeof graph.pauseAnimations === "function"
       && typeof graph.unpauseAnimations === "function";
     const routes = {
+      off: {listed: "direct", regional: "direct", other: "direct"},
       smart: {listed: "vpn", regional: "direct", other: "direct"},
       all: {listed: "vpn", regional: "vpn", other: "vpn"},
       region: {listed: "vpn", regional: "direct", other: "vpn"},
@@ -35,19 +34,12 @@
       direct: preview.querySelector('[data-route-destination="direct"]'),
     };
     let happMode = "smart";
-    let userPaused = false;
+    let vpnEnabled = true;
     let activeRoute = routes.smart;
 
     function updateMotion() {
-      const unavailable = !supportsMotion || reducedMotion.matches;
-      const playing = !unavailable && !userPaused;
+      const playing = vpnEnabled && supportsMotion && !reducedMotion.matches;
       preview.toggleAttribute("data-route-playing", playing);
-      motion.hidden = unavailable;
-      const actionLabel = playing ? motion.dataset.pauseLabel : motion.dataset.playLabel;
-      motion.setAttribute("aria-label", actionLabel);
-      motion.title = actionLabel;
-      playIcon.toggleAttribute("hidden", playing);
-      pauseIcon.toggleAttribute("hidden", !playing);
       if (supportsMotion) {
         if (playing) graph.unpauseAnimations();
         else graph.pauseAnimations();
@@ -82,18 +74,22 @@
     function updateRoute() {
       const wireguard = form.querySelector('input[name="client_app"]:checked')?.value === "wireguard";
       const selectedMode = buttons.find((button) => button.dataset.routeMode === happMode);
-      activeRoute = routes[wireguard ? "all" : happMode];
+      activeRoute = vpnEnabled ? routes[wireguard ? "all" : happMode] : routes.off;
+      vpnSwitch.setAttribute("aria-checked", String(vpnEnabled));
       preview.dataset.routeMode = wireguard ? "wireguard" : happMode;
       title.textContent = wireguard ? preview.dataset.wireguardTitle : preview.dataset.happTitle;
       modes.hidden = wireguard;
       wireguardHint.hidden = !wireguard;
       for (const button of buttons) {
+        button.disabled = !vpnEnabled;
         button.setAttribute("aria-pressed", String(button === selectedMode));
       }
-      const description = wireguard ? preview.dataset.wireguardDescription : selectedMode.dataset.routeDescription;
+      const modeDescription = wireguard ? preview.dataset.wireguardDescription : selectedMode.dataset.routeDescription;
+      const description = vpnEnabled ? modeDescription : preview.dataset.offDescription;
       if (caption.textContent !== description) caption.textContent = description;
       drawRoutes();
       if (supportsMotion && typeof graph.setCurrentTime === "function") graph.setCurrentTime(0);
+      updateMotion();
     }
 
     for (const button of buttons) {
@@ -103,9 +99,9 @@
         updateRoute();
       });
     }
-    motion.addEventListener("click", () => {
-      userPaused = !userPaused;
-      updateMotion();
+    vpnSwitch.addEventListener("click", () => {
+      vpnEnabled = !vpnEnabled;
+      updateRoute();
     });
     form.addEventListener("change", (event) => {
       if (event.target.name === "client_app") updateRoute();
@@ -118,6 +114,5 @@
 
     preview.hidden = false;
     updateRoute();
-    updateMotion();
   }
 }

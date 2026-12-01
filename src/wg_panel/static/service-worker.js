@@ -2,7 +2,7 @@
 
 const CACHE_PREFIX = "wg-panel-pwa-v";
 // Bump this version when an offline asset changes so waiting workers keep separate caches.
-const CACHE_NAME = `${CACHE_PREFIX}8`;
+const CACHE_NAME = `${CACHE_PREFIX}9`;
 const OFFLINE_PAGE = "/pwa/offline";
 const PUBLIC_ASSETS = new Map([
   [OFFLINE_PAGE, "text/html"],

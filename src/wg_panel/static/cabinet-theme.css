@@ -2,98 +2,149 @@
 @font-face{font-family:Inter;src:url("inter-latin.woff2") format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 
 :root {
-  color-scheme: dark;
-  --canvas: #101624;
-  --rail: #0c121f;
-  --surface: #172238;
-  --surface-raised: #1c2a43;
-  --ink: #eef3ff;
-  --muted: #a8b7d0;
-  --line: #34435c;
-  --blue: #a6baff;
-  --blue-hover: #cbd6ff;
-  --blue-soft: #253759;
-  --green: #81e5cc;
-  --green-soft: #173c38;
-  --red: #ffa9b3;
-  --red-soft: #422533;
-  --amber: #ffda92;
-  --amber-soft: #392f26;
+  color-scheme: light;
+  --canvas: #f5f7fb;
+  --rail: #fff;
+  --surface: #fff;
+  --surface-raised: #edf2fa;
+  --ink: #1d2940;
+  --muted: #52617a;
+  --line: #d7dfec;
+  --blue: #415bc3;
+  --blue-hover: #304799;
+  --blue-soft: #eaf0ff;
+  --green: #086c56;
+  --green-soft: #e2f5ee;
+  --red: #ab3049;
+  --red-soft: #fcebf0;
+  --amber: #80521a;
+  --amber-soft: #fff3dc;
+  --surface-shadow: 0 3px 14px #253c660a;
   --ui-icon: var(--blue);
   --focus-ring: var(--green);
-  --surface-shadow: 0 8px 26px #050a151a;
   --workspace-width: 1184px;
 }
 
-body { background: radial-gradient(ellipse 85% 55% at 90% 0, #23304a 0, transparent 70%), var(--canvas); }
 h1 { font-size: clamp(28px, 3.2vw, 46px); line-height: 1.12; letter-spacing: -.045em; }
 h2, h3 { letter-spacing: -.025em; }
-.app-body .sidebar { background: var(--rail); border-color: #29364b; }
-.sidebar .brand, .mobile-header .mobile-brand { color: var(--ink); }
 .brand-mark { background: linear-gradient(140deg, #778bff, #4562d0); color: white; }
-.app-body .topbar, .app-body .mobile-header { background: var(--canvas); border-color: var(--line); }
-.breadcrumb, .breadcrumb strong, .nav-heading, .nav-link { color: var(--muted); }
-.sidebar a.nav-link.active, .mobile-account-panel a[aria-current=page] {
-  background: linear-gradient(105deg, #283c63, #1d2b46);
-  box-shadow: inset 0 0 0 1px #394e77;
-  color: #d7e2ff;
+
+@media (prefers-color-scheme: light) {
+  body {
+    background: radial-gradient(ellipse 85% 55% at 90% 0, #e8effb, transparent 70%), var(--canvas);
+  }
+  .app-body .sidebar, .app-body .topbar, .app-body .mobile-header {
+    background: var(--rail);
+    border-color: var(--line);
+  }
+  .sidebar a.nav-link.active, .mobile-account-panel a[aria-current=page] {
+    color: var(--blue-hover);
+    background: var(--blue-soft);
+    box-shadow: inset 0 0 0 1px #cfdbf5;
+  }
+  .app-body .mobile-dock {
+    background: #fffffff7;
+    border-color: var(--line);
+    box-shadow: 0 8px 26px #263e651a;
+  }
+  .app-body .mobile-dock-link { color: var(--muted); }
+  .mobile-dock .mobile-dock-link.is-current { color: var(--blue); }
+  .avatar, .mobile-header .avatar { background: var(--blue-soft); color: var(--blue-hover); }
+  .device-icon, .shortcut-icon { background: var(--blue-soft); color: var(--blue); }
+  input::placeholder, textarea::placeholder { color: #64728a; opacity: 1; }
+  input[type=checkbox], input[type=radio] { accent-color: var(--blue); }
+  ::selection { background: #d0ddff; color: var(--ink); }
 }
-.sidebar .nav-link:hover, .icon-button:hover { background: var(--surface-raised); color: var(--ink); }
-.avatar, .mobile-header .avatar { background: #293650; color: #d4dfff; }
-.app-body .mobile-dock { background: #172238f7; border-color: #455571; box-shadow: 0 10px 32px #050a1580; }
-.mobile-dock .mobile-dock-link { color: var(--muted); }
-.mobile-dock .is-current { color: var(--blue); }
-.mobile-dock .mobile-add-mark { background: #4760ce; color: white; }
-.app-footer, .protocol-pill, .breadcrumb > svg { color: var(--muted); }
-.button.primary, .setup-actions .button.primary { background: #485fc7; border-color: #667edf; color: white; }
-.button.primary:hover { background: #526bcf; }
-.button.secondary, .happ-profile-actions .button.secondary, .happ-profile-actions .happ-profile-download {
-  background: var(--surface-raised); border-color: #4a5b79; color: #e2eaff;
-}
-.button.secondary:hover, .button.secondary:focus-visible { background: #293a57; border-color: #7c93be; }
-.button.danger { background: #a1304b; color: white; }
-.button.danger-outline, .danger-text { border-color: #784058; color: var(--red); }
-.button.danger-outline:hover, .danger-text:hover { background: var(--red-soft); color: #ffcad0; }
-:focus-visible { outline-color: var(--focus-ring); }
-.panel, .metric, .shortcut-card, .device-card, .empty-state, .form-panel, .history-popover, .confirm-dialog {
-  color: var(--ink); background: var(--surface); border-color: var(--line); box-shadow: var(--surface-shadow);
-}
-.device-card:hover, .shortcut-card:hover { border-color: #596e93; }
-.device-card .device-label h3, .device-card-main, .brand, .mobile-account-identity, .account strong { color: var(--ink); }
-.dashboard-heading .count-badge, .count-badge, .protocol-pill, .tag-neutral, .month-pill {
-  background: var(--surface-raised); border: 1px solid #435374; color: #ced9f4;
-}
-.device-icon, .device-heading-icon, .shortcut-icon, .table-device-icon, .auth-symbol {
-  background: var(--blue-soft); color: var(--blue); border-color: var(--line);
-}
-input:not([type=checkbox],[type=radio]), select, textarea,
-.happ-mode-controls select, .happ-rules-textarea, .search-field, .form-stack input:not([type=checkbox],[type=radio]) {
-  color: var(--ink); background-color: #101a2b; border-color: #42526d;
-}
-.search-field input:not([type=checkbox],[type=radio]) { background: transparent; }
-input::placeholder, textarea::placeholder { color: #9aaac3; opacity: 1; }
-input[type=checkbox], input[type=radio] { accent-color: #91aaff; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--blue); }
-label, .form-stack label, .device-tabs a, .setup-step-body h2 { color: var(--ink); }
-.device-tabs a[aria-current=page] { color: var(--blue); border-color: var(--blue); }
-.section-heading p, .metric-detail, .metric-top, .table-secondary, .field-help, .page-description, .empty-state p { color: var(--muted); }
-td, th { border-color: var(--line); }
-tbody tr:hover { background: var(--surface-raised); }
-.notice-success, .tag-ok, .tag-active, .green, .happ-route-direct { color: var(--green); background: var(--green-soft); border-color: #386257; }
-.notice-error, .tag-attention, .tag-revoking, .dialog-icon, .deletion-device-name { color: var(--red); background: var(--red-soft); border-color: #814456; }
-.notice-info, .blue, .happ-route-vpn, .setup-step-number { color: var(--blue); background: var(--blue-soft); border-color: #485e8f; }
-.amber, .notice-warning, .deletion-protected-badge, .pause-notice, .tag-pend, .tag-paused, .button.warning {
-  background: var(--amber-soft); color: var(--amber); border-color: #776046;
-}
-.dashboard-workspace .device-expires-soon { background: var(--red-soft); border-color: #ae596c; }
-.device-expiry, .device-expiry:hover { color: var(--red); }
-.device-setup-panel .device-scan { background: #131e31; border-color: var(--line); }
-.device-scan img { background: white; }
-.setup-step-number, .happ-mode-number, .happ-setting .device-rename[open] { background: var(--surface-raised); }
-.happ-mode-card, .happ-private-details pre, .config-block, .guide-step, .setup-guide, .terms { background: #131e31; border-color: var(--line); }
-::selection { color: #f5f8ff; background: #405d91; }
-@media (max-width: 760px) {
-  .app-body .mobile-header { border-bottom: 1px solid #29364b; }
-  .app-body .mobile-account-panel { background: var(--surface); border-color: #445571; }
-  .app-body .responsive-table td::before { color: var(--muted); }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #101624;
+    --rail: #0c121f;
+    --surface: #172238;
+    --surface-raised: #1c2a43;
+    --ink: #eef3ff;
+    --muted: #a8b7d0;
+    --line: #34435c;
+    --blue: #a6baff;
+    --blue-hover: #cbd6ff;
+    --blue-soft: #253759;
+    --green: #81e5cc;
+    --green-soft: #173c38;
+    --red: #ffa9b3;
+    --red-soft: #422533;
+    --amber: #ffda92;
+    --amber-soft: #392f26;
+    --surface-shadow: 0 8px 26px #050a151a;
+  }
+
+  body { background: radial-gradient(ellipse 85% 55% at 90% 0, #23304a 0, transparent 70%), var(--canvas); }
+  .app-body .sidebar { background: var(--rail); border-color: #29364b; }
+  .sidebar .brand, .mobile-header .mobile-brand { color: var(--ink); }
+  .app-body .topbar, .app-body .mobile-header { background: var(--canvas); border-color: var(--line); }
+  .breadcrumb, .breadcrumb strong, .nav-heading, .nav-link { color: var(--muted); }
+  .sidebar a.nav-link.active, .mobile-account-panel a[aria-current=page] {
+    background: linear-gradient(105deg, #283c63, #1d2b46);
+    box-shadow: inset 0 0 0 1px #394e77;
+    color: #d7e2ff;
+  }
+  .sidebar .nav-link:hover, .icon-button:hover { background: var(--surface-raised); color: var(--ink); }
+  .avatar, .mobile-header .avatar { background: #293650; color: #d4dfff; }
+  .app-body .mobile-dock { background: #172238f7; border-color: #455571; box-shadow: 0 10px 32px #050a1580; }
+  .mobile-dock .mobile-dock-link { color: var(--muted); }
+  .mobile-dock .is-current { color: var(--blue); }
+  .mobile-dock .mobile-add-mark { background: #4760ce; color: white; }
+  .app-footer, .protocol-pill, .breadcrumb > svg { color: var(--muted); }
+  .button.primary, .setup-actions .button.primary { background: #485fc7; border-color: #667edf; color: white; }
+  .button.primary:hover { background: #526bcf; }
+  .button.secondary, .happ-profile-actions .button.secondary, .happ-profile-actions .happ-profile-download {
+    background: var(--surface-raised); border-color: #4a5b79; color: #e2eaff;
+  }
+  .button.secondary:hover, .button.secondary:focus-visible { background: #293a57; border-color: #7c93be; }
+  .button.danger { background: #a1304b; color: white; }
+  .button.danger-outline, .danger-text { border-color: #784058; color: var(--red); }
+  .button.danger-outline:hover, .danger-text:hover { background: var(--red-soft); color: #ffcad0; }
+  :focus-visible { outline-color: var(--focus-ring); }
+  .panel, .metric, .shortcut-card, .device-card, .empty-state, .form-panel, .history-popover, .confirm-dialog {
+    color: var(--ink); background: var(--surface); border-color: var(--line); box-shadow: var(--surface-shadow);
+  }
+  .device-card:hover, .shortcut-card:hover { border-color: #596e93; }
+  .device-card .device-label h3, .device-card-main, .brand, .mobile-account-identity, .account strong { color: var(--ink); }
+  .dashboard-heading .count-badge, .count-badge, .protocol-pill, .tag-neutral, .month-pill {
+    background: var(--surface-raised); border: 1px solid #435374; color: #ced9f4;
+  }
+  .device-icon, .device-heading-icon, .shortcut-icon, .table-device-icon, .auth-symbol {
+    background: var(--blue-soft); color: var(--blue); border-color: var(--line);
+  }
+  input:not([type=checkbox],[type=radio]), select, textarea,
+  .happ-mode-controls select, .happ-rules-textarea, .search-field, .form-stack input:not([type=checkbox],[type=radio]) {
+    color: var(--ink); background-color: #101a2b; border-color: #42526d;
+  }
+  .search-field input:not([type=checkbox],[type=radio]) { background: transparent; }
+  input::placeholder, textarea::placeholder { color: #9aaac3; opacity: 1; }
+  input[type=checkbox], input[type=radio] { accent-color: #91aaff; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--blue); }
+  label, .form-stack label, .device-tabs a, .setup-step-body h2 { color: var(--ink); }
+  .device-tabs a[aria-current=page] { color: var(--blue); border-color: var(--blue); }
+  .section-heading p, .metric-detail, .metric-top, .table-secondary, .field-help, .page-description, .empty-state p { color: var(--muted); }
+  td, th { border-color: var(--line); }
+  tbody tr:hover { background: var(--surface-raised); }
+  .notice-success, .tag-ok, .tag-active, .green, .happ-route-direct { color: var(--green); background: var(--green-soft); border-color: #386257; }
+  .notice-error, .tag-attention, .tag-revoking, .dialog-icon, .deletion-device-name { color: var(--red); background: var(--red-soft); border-color: #814456; }
+  .notice-info, .blue, .happ-route-vpn, .setup-step-number { color: var(--blue); background: var(--blue-soft); border-color: #485e8f; }
+  .amber, .notice-warning, .deletion-protected-badge, .pause-notice, .tag-pend, .tag-paused, .button.warning {
+    background: var(--amber-soft); color: var(--amber); border-color: #776046;
+  }
+  .dashboard-workspace .device-expires-soon { background: var(--red-soft); border-color: #ae596c; }
+  .device-expiry, .device-expiry:hover { color: var(--red); }
+  .device-setup-panel .device-scan { background: #131e31; border-color: var(--line); }
+  .device-scan img { background: white; }
+  .setup-step-number, .happ-mode-number, .happ-setting .device-rename[open] { background: var(--surface-raised); }
+  .happ-mode-card, .happ-private-details pre, .config-block, .guide-step, .setup-guide, .terms { background: #131e31; border-color: var(--line); }
+  ::selection { color: #f5f8ff; background: #405d91; }
+  @media (max-width: 760px) {
+    .app-body .mobile-header { border-bottom: 1px solid #29364b; }
+    .app-body .mobile-account-panel { background: var(--surface); border-color: #445571; }
+    .app-body .responsive-table td::before { color: var(--muted); }
+  }
 }

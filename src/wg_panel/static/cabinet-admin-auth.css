@@ -280,19 +280,67 @@
   border-block-start: 1px solid var(--line);
 }
 
+@media (prefers-color-scheme: light) {
+  .admin-body {
+    --admin-recess: #f5f7fb;
+    --admin-highlight: var(--blue-soft);
+    --admin-focus-border: #8da1cf;
+    --admin-warn: var(--amber);
+    --admin-warn-surface: var(--amber-soft);
+    --admin-warn-border: #d7bc91;
+    --admin-danger: var(--red);
+    --admin-danger-surface: var(--red-soft);
+    --admin-danger-border: #dfabbb;
+  }
+  .admin-body .tag-active {
+    border-color: #9dcbbb;
+    background: var(--green-soft);
+  }
+  .admin-body .button.warning:hover { background: #fae7c2; }
+  .admin-body .history-popover { box-shadow: 0 12px 30px #233a601f; }
+
+  .auth-body {
+    --auth-field: #fcfdff;
+    background-color: var(--canvas);
+  }
+  .auth-body .auth-layout .auth-card { box-shadow: 0 8px 26px #263e6510; }
+  .auth-body .auth-card .auth-symbol {
+    border-color: #cbd6f0;
+    background: var(--blue-soft);
+  }
+}
+
 .pwa-offline {
-  --offline-bg: #101624;
-  --offline-surface: #172238;
-  --offline-line: #34435c;
-  --offline-ink: #eef3ff;
-  --offline-muted: #a8b7d0;
-  --offline-accent: #a6baff;
+  --offline-bg: #f5f7fb;
+  --offline-glow: #e4ebff;
+  --offline-surface: #fff;
+  --offline-line: #dce3ee;
+  --offline-ink: #182133;
+  --offline-muted: #4b5c77;
+  --offline-accent: #304eb3;
+  --offline-accent-hover: #233d97;
+  --offline-action-ink: #fff;
+  --offline-shadow: 0 14px 28px #20376219;
   min-block-size: 100svh;
   padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-  background: radial-gradient(ellipse at 85% 0%, #25324d, transparent 62%), var(--offline-bg);
+  background: radial-gradient(ellipse at 85% 0%, var(--offline-glow), transparent 62%), var(--offline-bg);
   color: var(--offline-ink);
-  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .pwa-offline {
+    --offline-bg: #101624;
+    --offline-glow: #25324d;
+    --offline-surface: #172238;
+    --offline-line: #34435c;
+    --offline-ink: #eef3ff;
+    --offline-muted: #a8b7d0;
+    --offline-accent: #a6baff;
+    --offline-accent-hover: #c4d2ff;
+    --offline-action-ink: #101624;
+    --offline-shadow: 0 14px 28px #050a164d;
+  }
 }
 
 .pwa-offline .pwa-offline-card {
@@ -300,7 +348,7 @@
   padding: clamp(20px, 5vw, 30px);
   border-color: var(--offline-line);
   background: var(--offline-surface);
-  box-shadow: 0 14px 28px #050a164d;
+  box-shadow: var(--offline-shadow);
 }
 
 .pwa-offline-card p {
@@ -318,13 +366,13 @@
   padding: 0 12px;
   border-radius: 8px;
   background: var(--offline-accent);
-  color: var(--offline-bg);
+  color: var(--offline-action-ink);
   font-weight: 650;
   text-decoration: none;
 }
 
 .pwa-offline .pwa-offline-card a:hover {
-  background: #c4d2ff;
+  background: var(--offline-accent-hover);
   text-decoration: underline;
 }
 

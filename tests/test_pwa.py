@@ -63,8 +63,9 @@ def test_worker_headers_and_generic_offline_response_are_public():
         assert "Set-Cookie" not in response.headers
     html = offline.get_data(as_text=True)
     assert '<title>Kabagun VPN</title>' in html and '<h1>Kabagun VPN</h1>' in html
-    assert '<meta name="color-scheme" content="dark">' in html
-    assert '<meta name="theme-color" content="#101624">' in html
+    assert '<meta name="color-scheme" content="light dark">' in html
+    assert '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f7fb">' in html
+    assert '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101624">' in html
     assert '<link rel="stylesheet" href="/static/cabinet-admin-auth.css">' in html
     theme = browser.get("/static/cabinet-admin-auth.css")
     assert theme.status_code == 200 and theme.mimetype == "text/css"

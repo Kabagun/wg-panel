@@ -286,3 +286,36 @@
     margin-top: 8px;
   }
 }
+
+@media (prefers-color-scheme: light) {
+  .cabinet-tour.is-unanchored {
+    background: #152442a6;
+  }
+
+  .cabinet-tour.is-intro {
+    background: #15244273;
+  }
+
+  .cabinet-tour-ring {
+    border-color: #08725d;
+    box-shadow: 0 0 0 3px #fff, 0 0 0 150vmax #15244299;
+  }
+
+  .cabinet-tour-card,
+  .cabinet-tour-pointer {
+    border-color: #677da5;
+    background: var(--surface, #fff);
+  }
+
+  .cabinet-tour-card {
+    box-shadow: 0 12px 40px #17254250;
+  }
+
+  .cabinet-tour-meta {
+    color: #08725d;
+  }
+
+  .cabinet-tour-card .cabinet-tour-feedback:not(:empty) {
+    color: #864611;
+  }
+}

@@ -13,6 +13,7 @@
 
 .route-preview-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
@@ -20,31 +21,82 @@
 }
 
 .route-preview-header h2 {
+  flex: 1 1 10rem;
   margin: 0;
   font-size: clamp(17px, 3cqi, 21px);
   line-height: 1.25;
 }
 
-.route-preview-motion {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 40px;
-  block-size: 40px;
-  padding: 0;
-  border: 1px solid #778db7;
-  border-radius: 50%;
-  background: #e7eeff0b;
+.route-preview-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-block-size: 44px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
   color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
 }
 
-.route-preview-motion svg {
-  inline-size: 19px;
-  block-size: 19px;
+.route-switch-label {
+  display: grid;
+  text-align: end;
 }
 
-.route-preview-motion:hover,
-.route-preview-modes button:hover:not([aria-pressed="true"]) {
+.route-switch-label span {
+  grid-area: 1 / 1;
+}
+
+.route-preview-switch[aria-checked="true"] .route-switch-off,
+.route-preview-switch[aria-checked="false"] .route-switch-on {
+  visibility: hidden;
+}
+
+.route-switch-track {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 42px;
+  height: 24px;
+  padding-inline: 3px;
+  border: 1px solid #8e9bb8;
+  border-radius: 20px;
+  background: #424e68;
+}
+
+.route-switch-track::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #10172f55;
+}
+
+.route-preview-switch[aria-checked="true"] .route-switch-track {
+  border-color: #b6c3ff;
+  background: #566ed5;
+}
+
+.route-preview-switch[aria-checked="true"] .route-switch-track::before {
+  transform: translateX(18px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .route-switch-track {
+    transition: background-color 160ms ease, border-color 160ms ease;
+  }
+  .route-switch-track::before {
+    transition: transform 160ms ease;
+  }
+}
+
+.route-preview-modes button:enabled:hover:not([aria-pressed="true"]) {
   background: #e7eeff21;
 }
 
@@ -86,6 +138,11 @@
 .route-preview-modes button[aria-pressed="true"] {
   background: #eef3ff;
   color: #192447;
+}
+
+.route-preview-modes button:disabled {
+  opacity: .63;
+  cursor: default;
 }
 
 .route-preview-wireguard {
@@ -343,7 +400,104 @@
   }
 }
 
+@media (prefers-color-scheme: light) {
+  .route-preview {
+    --route-vpn: var(--blue, #415bc3);
+    --route-direct: #08745d;
+    border-color: #b7c8e5;
+    background: radial-gradient(ellipse at 86% 13%, #e0eafd, transparent 62%),
+      linear-gradient(128deg, #f8faff, #edf2fb);
+    color: var(--ink, #1d2940);
+  }
+
+  .route-preview :focus-visible {
+    outline-color: #324bb5;
+  }
+
+  .route-switch-track {
+    border-color: #55647f;
+    background: #6c7b96;
+  }
+
+  .route-preview-switch[aria-checked="true"] .route-switch-track {
+    border-color: #3047a5;
+    background: var(--route-vpn);
+  }
+
+  .route-preview-modes {
+    border-color: #a4b7dc;
+    background: #e8effb;
+  }
+
+  .route-preview-modes button,
+  .route-preview-wireguard {
+    color: #384967;
+  }
+
+  .route-preview-modes button:enabled:hover:not([aria-pressed="true"]) {
+    background: #d7e3fa;
+  }
+
+  .route-preview-modes button[aria-pressed="true"] {
+    background: var(--route-vpn);
+    color: #fff;
+  }
+
+  .route-preview-map {
+    background-image: radial-gradient(#4d63983b .75px, transparent .95px);
+  }
+
+  .route-preview-source {
+    border-color: #a6b8d9;
+    background: #fff;
+  }
+
+  .route-preview-source[data-route-source="listed"] .route-preview-mark img {
+    border-radius: 4px;
+    background: #243650;
+    box-shadow: 0 0 0 2px #243650;
+  }
+
+  .route-preview-mark svg {
+    color: var(--route-vpn);
+  }
+
+  .route-preview-hint,
+  .route-preview-caption {
+    color: #40516d;
+  }
+
+  .route-preview-trail {
+    opacity: .94;
+  }
+
+  .route-preview-destination {
+    border-color: #6e82c6;
+    background: #e2eaff;
+  }
+
+  .route-preview-destination[data-route-destination="direct"] {
+    border-color: #548e80;
+    background: #dff3ea;
+  }
+
+  .route-preview-destination:not([data-route-active]) {
+    border-color: #a6b5d1;
+    background: #eef2fa;
+    color: #4a5971;
+  }
+
+  .route-preview-caption {
+    border-block-start-color: #b7c8e5;
+  }
+}
+
 @media (forced-colors: active) {
+  .route-switch-track::before {
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
+
   .route-preview [data-route-flow] {
     color: CanvasText;
   }

@@ -510,7 +510,9 @@ def test_ui_refresh_loads_local_assets_and_accessible_auth_structure():
     body = client.get("/login").get_data(as_text=True)
 
     assert '<html lang="en">' in body
-    assert '<meta name="color-scheme" content="dark">' in body
+    assert '<meta name="color-scheme" content="light dark">' in body
+    assert 'media="(prefers-color-scheme: light)" content="#f5f7fb"' in body
+    assert 'media="(prefers-color-scheme: dark)" content="#101624"' in body
     assert 'href="/static/panel.css"' in body
     assert 'src="/static/panel.js"' in body
     assert 'class="auth-card"' in body
