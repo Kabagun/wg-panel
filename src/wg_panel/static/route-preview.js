@@ -39,7 +39,7 @@
     let activeRoute = routes.smart;
 
     function updateMotion() {
-      const playing = vpnEnabled && supportsMotion && !reducedMotion.matches;
+      const playing = supportsMotion && !reducedMotion.matches;
       preview.toggleAttribute("data-route-playing", playing);
       if (supportsMotion) {
         if (playing) graph.unpauseAnimations();
@@ -96,7 +96,6 @@
       const description = vpnEnabled ? modeDescription : preview.dataset.offDescription;
       if (caption.textContent !== description) caption.textContent = description;
       drawRoutes();
-      if (supportsMotion && typeof graph.setCurrentTime === "function") graph.setCurrentTime(0);
       updateMotion();
     }
 

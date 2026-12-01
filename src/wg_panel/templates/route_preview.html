@@ -3,7 +3,7 @@
 <section class="route-preview" id="routing-preview" data-route-preview hidden aria-labelledby="routing-preview-title"
          {% if preview_client is defined %}data-example-client="{{ preview_client }}"{% endif %}
          data-happ-title="{{ happ_title }}" data-wireguard-title="{{ tr('picker_wireguard_help_title') }}"
-         data-off-description="{{ 'Все сайты открываются напрямую.' if ru else 'All sites connect directly.' }}"
+         data-off-description="{{ 'Все сайты открываются через вашу сеть без VPN.' if ru else 'All sites use your internet connection without a VPN.' }}"
          data-wireguard-description="{{ tr('picker_wireguard_detail') }}">
   <header class="route-preview-header">
     <h2 id="routing-preview-title" data-route-title>{{ happ_title }}</h2>
@@ -89,7 +89,7 @@
         {{ icon('shield', 17) }}<span>{{ 'Через VPN' if ru else 'Through VPN' }}</span>
       </div>
       <div class="route-preview-destination" data-route-destination="direct">
-        {{ icon('arrow', 17) }}<span>{{ 'Напрямую' if ru else 'Direct' }}</span>
+        {{ icon('arrow', 17) }}<span>{{ 'Без VPN' if ru else 'Without VPN' }}</span>
       </div>
     </div>
   </div>
