@@ -145,6 +145,16 @@ def test_first_step_shows_only_available_accessible_choices_and_creates_nothing(
     if guides:
         assert guides[0] in page.within(form)
         assert page.nodes.index(guides[0]) > page.nodes.index(button)
+        map_node, = page.with_class("route-preview-map")
+        cells = [node for node in page.within(map_node) if node["ancestors"][-1] is map_node]
+        assert [node["attrs"]["class"] for node in cells] == [
+            "route-preview-sources", "route-preview-connector", "route-preview-destinations",
+        ]
+        viewport = cells[1]
+        assert "data-route-viewport" in viewport["attrs"]
+        drawing, = page.with_class("route-preview-lines")
+        assert drawing["ancestors"][-1] is viewport
+        assert drawing["attrs"]["preserveaspectratio"] == "none"
     assert not page.with_class("vpn-download-panel")
     if not available:
         assert "Happ" not in form["text"]

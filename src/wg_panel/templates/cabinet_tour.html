@@ -15,6 +15,9 @@
     </div>
     <h2 id="cabinet-tour-title" tabindex="-1"></h2>
     <p id="cabinet-tour-description"></p>
+    <a class="tour-install-guide" data-tour-install-guide href="{{ url_for('pwa_install') }}" target="_blank" rel="noopener" hidden>
+      {{ icon('phone', 17) }}{{ 'Инструкция с картинками' if ru else 'Illustrated installation guide' }}
+    </a>
     <p class="cabinet-tour-feedback" data-tour-feedback role="status"></p>
     <div class="cabinet-tour-actions">
       <button class="button secondary small" type="button" data-tour-back hidden></button>

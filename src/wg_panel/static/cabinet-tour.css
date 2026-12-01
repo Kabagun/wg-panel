@@ -150,6 +150,57 @@
   padding-inline: 12px;
 }
 
+.tour-install-guide:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  color: var(--blue);
+  font-weight: 600;
+}
+
+/* Keep the coach and its target in the same scrolling surface on touch screens. */
+html[data-tour-layout] [inert] { opacity: .46; }
+html[data-tour-layout] [data-tour-highlight] {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+html[data-tour-layout] .cabinet-tour {
+  background: transparent;
+  overflow: visible;
+  height: auto;
+  max-height: none;
+  width: auto;
+}
+html[data-tour-layout] .cabinet-tour-card {
+  position: static;
+  width: 100%;
+  max-height: min(60vh, 60dvh);
+  padding: 10px 14px 14px;
+  border-color: var(--line);
+  box-shadow: 0 4px 16px #13213b22;
+}
+html[data-tour-layout="inline"] .cabinet-tour {
+  position: relative;
+  inset: auto;
+  margin: 0 0 12px;
+  scroll-margin-block-start: max(12px, env(safe-area-inset-top));
+}
+html[data-tour-layout="inline"] [data-tour-routing-slot] .cabinet-tour { margin: 0; }
+html[data-tour-layout="inline"] .cabinet-tour-card { max-height: none; overflow: visible; }
+html[data-tour-layout="inline"] .mobile-header { position: static; }
+html[data-tour-layout="inline"] .mobile-dock { visibility: hidden; }
+html[data-tour-layout="bottom"] .cabinet-tour,
+html[data-tour-layout="above-dock"] .cabinet-tour,
+html[data-tour-layout="center"] .cabinet-tour {
+  inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  max-width: 380px;
+  margin-inline: auto;
+}
+html[data-tour-layout="above-dock"] .cabinet-tour { bottom: calc(96px + env(safe-area-inset-bottom)); }
+html[data-tour-layout="center"] .cabinet-tour { top: 50%; bottom: auto; transform: translateY(-50%); }
+
 .sidebar .cabinet-tour-start {
   width: 100%;
   border: 0;

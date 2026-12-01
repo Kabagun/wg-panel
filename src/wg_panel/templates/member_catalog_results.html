@@ -1,10 +1,19 @@
+{% set category_icons = {
+  'ai': 'sparkles',
+  'music': 'music',
+  'social': 'users',
+  'news': 'newspaper',
+  'software': 'code',
+  'network': 'router',
+  'payments': 'credit-card',
+} %}
 <div id="catalog-results" data-summary="{{ tr('smart_catalog_search_count').format(count=match_count) }}">
   {% for row in services %}
   <details class="smart-catalog-group"{% if search_query and match_count <= 10 %} open{% endif %}>
     <summary>
       <span class="smart-catalog-mark" aria-hidden="true">
         {% if row.mark %}<img src="{{ url_for('static', filename='route-' ~ row.mark ~ '.svg') }}" alt="" width="24" height="24">
-        {% else %}{{ icon('globe', 21) }}{% endif %}
+        {% else %}{{ icon(category_icons.get(row.categories[0], 'globe'), 21) }}{% endif %}
       </span>
       <span class="smart-catalog-group-copy">
         <strong>{{ row.title or tr('smart_category_' ~ row.categories[0]) }}</strong>

@@ -4,6 +4,7 @@
   const preview = document.querySelector("[data-route-preview]");
   const form = preview?.closest("form");
   if (preview) {
+    const viewport = preview.querySelector("[data-route-viewport]");
     const graph = preview.querySelector("[data-route-lines]");
     const title = preview.querySelector("[data-route-title]");
     const modes = preview.querySelector("[data-route-modes]");
@@ -47,19 +48,25 @@
     }
 
     function drawRoutes() {
-      const frame = graph.getBoundingClientRect();
+      const frame = viewport.getBoundingClientRect();
       const {width, height} = frame;
       if (!width || !height) return;
-      const middle = (element) => {
-        const box = element.getBoundingClientRect();
-        return Math.round(box.top + box.height / 2 - frame.top);
+      const middle = (box) => box.top + box.height / 2 - frame.top;
+      const targetBounds = {
+        vpn: destinations.vpn.getBoundingClientRect(),
+        direct: destinations.direct.getBoundingClientRect(),
       };
       graph.setAttribute("viewBox", `0 0 ${width} ${height}`);
       for (const {element, flow, paths, particles} of sources) {
         const destination = activeRoute[element.dataset.routeSource];
-        const start = middle(element);
-        const end = middle(destinations[destination]);
-        const curve = `M0 ${start} C${width * .44} ${start} ${width * .53} ${end} ${width} ${end}`;
+        const source = element.getBoundingClientRect();
+        const target = targetBounds[destination];
+        const startX = source.right - frame.left;
+        const endX = target.left - frame.left;
+        const startY = middle(source);
+        const endY = middle(target);
+        const distance = endX - startX;
+        const curve = `M${startX} ${startY} C${startX + distance * .44} ${startY} ${startX + distance * .53} ${endY} ${endX} ${endY}`;
         element.dataset.routeTo = destination;
         flow.dataset.routeTo = destination;
         for (const path of paths) path.setAttribute("d", curve);
@@ -110,7 +117,7 @@
     form?.addEventListener("reset", () => window.requestAnimationFrame(updateRoute));
     window.addEventListener("pageshow", updateRoute);
     reducedMotion.addEventListener("change", updateMotion);
-    if (window.ResizeObserver) new ResizeObserver(drawRoutes).observe(graph);
+    if (window.ResizeObserver) new ResizeObserver(drawRoutes).observe(viewport);
     else window.addEventListener("resize", drawRoutes);
 
     preview.hidden = false;

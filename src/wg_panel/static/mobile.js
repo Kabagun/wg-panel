@@ -20,6 +20,7 @@
   }
 
   document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-cabinet-tour]")) return;
     for (const menu of menus) {
       if (menu.open && !menu.contains(event.target)) menu.open = false;
     }

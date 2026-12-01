@@ -65,23 +65,25 @@
         <span class="route-preview-hint">{{ 'За пределами РБ/РФ' if ru else 'Beyond Belarus and Russia' }}</span>
       </div>
     </div>
-    <svg class="route-preview-lines" data-route-lines focusable="false" aria-hidden="true">
-      {% for source in ('listed', 'regional', 'other') %}
-      {% set source_index = loop.index0 %}
-      <g data-route-flow="{{ source }}">
-        <path fill="none" class="route-preview-track"/>
-        <path fill="none" class="route-preview-trail"/>
-        {% for packet in range(2) %}
-        <g class="route-preview-packet">
-          <circle r="6" opacity=".14" fill="currentColor"/>
-          <circle r="2.8" opacity=".92" fill="currentColor"/>
-          <circle r="1.1" fill="#ffffff"/>
-          <animateMotion dur="3.6s" begin="-{{ (source_index * 0.4 + packet * 1.8 + 0.2)|round(2) }}s" repeatCount="indefinite"/>
+    <div class="route-preview-connector" data-route-viewport>
+      <svg class="route-preview-lines" data-route-lines preserveAspectRatio="none" focusable="false" aria-hidden="true">
+        {% for source in ('listed', 'regional', 'other') %}
+        {% set source_index = loop.index0 %}
+        <g data-route-flow="{{ source }}">
+          <path fill="none" class="route-preview-track"/>
+          <path fill="none" class="route-preview-trail"/>
+          {% for packet in range(2) %}
+          <g class="route-preview-packet">
+            <circle r="6" opacity=".14" fill="currentColor"/>
+            <circle r="2.8" opacity=".92" fill="currentColor"/>
+            <circle r="1.1" fill="#ffffff"/>
+            <animateMotion dur="3.6s" begin="-{{ (source_index * 0.4 + packet * 1.8 + 0.2)|round(2) }}s" repeatCount="indefinite"/>
+          </g>
+          {% endfor %}
         </g>
         {% endfor %}
-      </g>
-      {% endfor %}
-    </svg>
+      </svg>
+    </div>
     <div class="route-preview-destinations">
       <div class="route-preview-destination" data-route-destination="vpn">
         {{ icon('shield', 17) }}<span>{{ 'Через VPN' if ru else 'Through VPN' }}</span>

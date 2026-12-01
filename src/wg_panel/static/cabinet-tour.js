@@ -16,6 +16,7 @@
     const next = dialog.querySelector("[data-tour-next]");
     const title = dialog.querySelector("#cabinet-tour-title");
     const description = dialog.querySelector("#cabinet-tour-description");
+    const installGuide = dialog.querySelector("[data-tour-install-guide]");
     const feedback = dialog.querySelector("[data-tour-feedback]");
     const count = dialog.querySelector("[data-tour-count]");
     const ring = dialog.querySelector("[data-tour-ring]");
@@ -24,6 +25,7 @@
     const routingSlot = document.querySelector("[data-tour-routing-slot]");
     const forwardLink = document.querySelector("[data-tour-forward]");
     const mobile = window.matchMedia("(max-width: 760px)");
+    const compact = window.matchMedia("(max-width: 760px), (pointer: coarse) and (max-width: 1024px)");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const body = document.body;
     const inert = [];
@@ -174,6 +176,9 @@
     }
 
     function restorePage() {
+      if (dialog.parentElement !== body) body.append(dialog);
+      delete root.dataset.tourLayout;
+      observed?.removeAttribute("data-tour-highlight");
       if (originalHref !== null && activeAction) activeAction.setAttribute("href", originalHref);
       for (const [element, previous] of descriptions) {
         if (previous === null) element.removeAttribute("aria-describedby");
@@ -240,9 +245,44 @@
         say("Обзор можно повторить из аккаунта.", "You can replay this guide from your account."), false, say("Завершить обзор", "Finish guide")];
     }
 
+    function showInstallGuide() {
+      const link = document.querySelector("[data-pwa-install]:not([hidden]) [data-pwa-fallback]");
+      const platform = link && new URL(link.href).searchParams.get("platform");
+      installGuide.hidden = progress.step !== "account" || !["ios", "android"].includes(platform);
+      if (installGuide.hidden) return;
+      installGuide.href = link.href;
+      description.textContent = platform === "ios"
+        ? say("Чтобы открывать кабинет с экрана «Домой», в Safari нажмите «Поделиться» и «На экран Домой».", "To open the cabinet from your Home Screen, tap Share in Safari, then Add to Home Screen.")
+        : say("Добавьте кабинет на главный экран. В меню браузера нажмите «Установить приложение» или «Добавить на главный экран».", "Add the cabinet to your home screen. In your browser menu, tap Install app or Add to home screen.");
+    }
+
+    function placeMobileGuide(region) {
+      if (!compact.matches) return;
+      card.style.width = card.style.height = card.style.maxHeight = "";
+      card.style.left = card.style.top = "";
+      ring.hidden = pointer.hidden = true;
+      if (!region) {
+        root.dataset.tourLayout = "center";
+        return;
+      }
+      region.setAttribute("data-tour-highlight", "");
+      if (region.closest("#main")) {
+        root.dataset.tourLayout = "inline";
+        if (routingSlot && !routingSlot.hidden) {
+          routingSlot.style.removeProperty("height");
+          routingSlot.append(dialog);
+        } else {
+          const block = region.closest(".cabinet-example-tabs, form") ?? region;
+          block.before(dialog);
+        }
+      } else {
+        root.dataset.tourLayout = region.closest(".mobile-dock") ? "above-dock" : "bottom";
+      }
+    }
+
     function position() {
       frame = 0;
-      if (!dialog.open) return;
+      if (!dialog.open || root.dataset.tourLayout) return;
       const viewport = dialog.getBoundingClientRect();
       const edge = 12;
       const gap = 13;
@@ -303,7 +343,7 @@
     }
 
     function schedulePosition() {
-      if (!frame && dialog.open) frame = requestAnimationFrame(position);
+      if (!root.dataset.tourLayout && !frame && dialog.open) frame = requestAnimationFrame(position);
     }
 
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedulePosition) : null;
@@ -332,6 +372,7 @@
       } else describe(activeAction);
       title.textContent = text;
       description.textContent = help;
+      showInstallGuide();
       feedback.textContent = "";
       const intro = progress.step === "intro";
       dialog.classList.toggle("is-intro", intro);
@@ -342,11 +383,15 @@
         progress.step === "welcome" ? say("Остаться здесь", "Stay here") : say("Назад", "Back");
       next.hidden = !nextLabel;
       next.textContent = nextLabel ?? "";
+      placeMobileGuide(region);
       isolate([region, document.querySelector("[data-example-exit]")]);
       const alreadyOpen = dialog.open;
       if (!alreadyOpen) dialog.show();
       observe(region);
-      if (target && !viewingRoutes) {
+      if (root.dataset.tourLayout === "inline" && focus) {
+        const bounds = dialog.getBoundingClientRect();
+        if (bounds.top < 0 || bounds.bottom > innerHeight) dialog.scrollIntoView({block: "start", behavior: "instant"});
+      } else if (target && !root.dataset.tourLayout && !viewingRoutes) {
         const rect = target.getBoundingClientRect();
         if (rect.top < 16 || rect.bottom > innerHeight - 16) {
           target.scrollIntoView({block: "center", behavior: reducedMotion.matches ? "instant" : "smooth"});
@@ -526,18 +571,20 @@
       const controls = viewingRoutes ? "button:not(:disabled), details > summary" : "[data-tour-app], input[type=search]";
       const items = [
         activeAction, ...observed?.querySelectorAll(controls) ?? [],
-        document.querySelector("[data-example-exit]"), close, back, next,
+        document.querySelector("[data-example-exit]"), close, installGuide, back, next,
       ].filter(visible);
       if (!items.length) return;
       const index = items.indexOf(document.activeElement);
       const nextIndex = event.shiftKey ? (index <= 0 ? items.length - 1 : index - 1) : (index + 1) % items.length;
       event.preventDefault();
-      if (viewingRoutes && card.contains(items[nextIndex])) routingSlot.scrollIntoView({block: "nearest"});
-      items[nextIndex].focus({preventScroll: !viewingRoutes});
+      if (viewingRoutes && !compact.matches && card.contains(items[nextIndex])) routingSlot.scrollIntoView({block: "nearest"});
+      items[nextIndex].focus({preventScroll: !viewingRoutes && root.dataset.tourLayout !== "inline"});
     });
     window.addEventListener("scroll", schedulePosition, {capture: true, passive: true});
     window.addEventListener("resize", schedulePosition);
     window.visualViewport?.addEventListener("resize", schedulePosition);
+    compact.addEventListener("change", () => { if (progress) showStep(false); });
+    window.addEventListener("appinstalled", () => { if (progress) showInstallGuide(); });
     mobile.addEventListener("change", () => {
       if (progress?.step === "catalog" && progress.revealed && !mobile.matches) setStep("account");
       else if (progress) showStep(false);

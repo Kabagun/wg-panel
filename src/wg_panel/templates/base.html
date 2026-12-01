@@ -14,13 +14,13 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='member-ui.css') }}">
   {% endif %}
   <script src="{{ url_for('static', filename='panel.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='mobile.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='mobile.js', v='tour-flow-1') }}" defer></script>
   {% block page_assets %}{% endblock %}
   <link rel="stylesheet" href="{{ url_for('static', filename='cabinet-theme.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='cabinet-admin-auth.css') }}">
   {% if tour_account_key|default(false) %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='cabinet-tour.css', v='routing-1') }}">
-  <script src="{{ url_for('static', filename='cabinet-tour.js', v='compare-1') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='cabinet-tour.css', v='mobile-flow-1') }}">
+  <script src="{{ url_for('static', filename='cabinet-tour.js', v='mobile-flow-1') }}" defer></script>
   {% endif %}
 </head>
 <body class="{{ 'auth-body' if auth_view else 'app-body' }}{% if request.endpoint and (request.endpoint.startswith('admin_') or request.endpoint in ['traffic_page', 'happ_pilot']) %} admin-body{% endif %}">
