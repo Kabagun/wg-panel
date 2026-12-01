@@ -146,12 +146,14 @@ def _response(device, mode, rules):
     routing = (happ_pilot.comparison_routing_header(device, config)
                if comparison else happ_pilot.routing_header(device, mode, config))
     geosite_trial = None
+    smart_trial = False
     if mode == 'bundle' and comparison is None:
         config, geosite_trial = append_profile(device, config, rules)
         xray_trial = xray_dns_trial_enabled(device)
         pairs = standard_profiles(device, config, rules, xray_dns_trial=xray_trial)
         if pairs is not None:
             config = pairs
+            smart_trial = xray_trial
             if not device['safe_internet'] and not xray_trial:
                 routing = default_routing_header(routing)
     response = Response(json.dumps(config, ensure_ascii=False, indent=2),
@@ -166,7 +168,7 @@ def _response(device, mode, rules):
     # Happ's native TUN feeds the configured sniffing SOCKS inbound. The
     # desktop Xray TUN injected into JSON configs skips those domain rules.
     response.headers['tun-type'] = 'default'
-    _presentation_headers(response, device, comparison)
+    _presentation_headers(response, device, comparison, smart_trial=smart_trial)
     return response
 
 
@@ -192,7 +194,7 @@ def _happ_geo_asset_response(data):
     })
 
 
-def _presentation_headers(response, device, comparison):
+def _presentation_headers(response, device, comparison, *, smart_trial=False):
     from ..happ_device_access import device_access_token
     from ..happ_subscription_info import build_headers
     from ..traffic import load_traffic
@@ -221,6 +223,7 @@ def _presentation_headers(response, device, comparison):
             usage_started_at=started.astimezone(ZoneInfo('Europe/Minsk')).date().isoformat()
             if started else None, comparison=bool(comparison),
             comparison_control=bool(comparison and len(comparison['configs']) == 7),
+              smart_trial=smart_trial,
             safe_internet=device['safe_internet'] if family_protection_enabled() else None)
     except (ValueError, TypeError, KeyError, OSError):
         # Presentation settings must never make valid VPN configurations unavailable.

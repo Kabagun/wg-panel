@@ -152,7 +152,7 @@ def _comparison_announcement(status, period, short_period):
 
 def build_headers(*, upload_bytes, download_bytes, panel_base_url, device_path,
                   usage_scope, usage_month=None, comparison=False, usage_started_at=None,
-                  comparison_control=False, safe_internet=None):
+                  comparison_control=False, safe_internet=None, smart_trial=False):
     """Build up to three standard Happ headers, without expiry or core controls.
 
     Paths are application paths relative to the trusted panel base, including when
@@ -165,6 +165,7 @@ def build_headers(*, upload_bytes, download_bytes, panel_base_url, device_path,
     try:
         if (not isinstance(usage_scope, str) or usage_scope not in _SCOPE
                 or type(comparison) is not bool or type(comparison_control) is not bool
+                or type(smart_trial) is not bool or smart_trial and comparison
                 or safe_internet is not None and type(safe_internet) is not bool
                 or comparison_control and not comparison):
             raise ValueError(_ERROR)
@@ -193,6 +194,12 @@ def build_headers(*, upload_bytes, download_bytes, panel_base_url, device_path,
         if comparison:
             short_period = f'📊 {month_label}{_SCOPE_SHORT[usage_scope]}'
             announce = _comparison_announcement(status, period, short_period)
+        elif smart_trial:
+            announce = (
+                '🧪 Варианты «Умного VPN» для теста.\n'
+                'Начните с профиля «Системный DNS».\n'
+                f'{_SUBSCRIPTION_UPDATE_NOTICE}\n{status}\n{period}'
+            )
         else:
             announce = _normal_announcement(status, period)
         if not _announcement_fits(announce):

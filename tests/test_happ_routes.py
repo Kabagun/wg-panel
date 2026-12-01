@@ -388,18 +388,34 @@ def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch)
     trial_routing = json.loads(base64.b64decode(enabled.headers['routing'].removeprefix(prefix)))
     assert before_routing['DomainStrategy'] == 'IPIfNonMatch'
     assert trial_routing == {**before_routing, 'DomainStrategy': 'IPOnDemand'}
-    assert enabled.headers['announce'] == initial.headers['announce']
-    *regular, profile = enabled.get_json()
-    assert len(regular) == 6 and all('dns' not in config for config in regular)
-    assert [p['remarks'] for p in regular] == [p['remarks'] for p in initial.get_json()]
-    assert all(config['routing']['domainStrategy'] == 'AsIs' for config in regular)
-    assert profile['remarks'] == '🧪 Умный VPN · DNS Xray'
-    assert profile['dns']['servers'] == ['1.1.1.1', '8.8.8.8']
-    assert profile['routing']['rules'][1] == {
+    notice = base64.b64decode(enabled.headers['announce'].removeprefix('base64:')).decode()
+    assert 'Начните с профиля «Системный DNS».' in notice
+    assert 'РБ/РФ' not in notice and 'Весь интернет' not in notice
+    assert 'Трафик' in notice
+    profiles = enabled.get_json()
+    assert [profile['remarks'] for profile in profiles] == [
+        '🇫🇮 🧠 Умный VPN · ' + variant for variant in (
+            'Системный DNS', 'DNS Xray', 'Как в Quattro', 'Без QUIC', 'WireGuard',
+        )
+    ]
+    system, xray, reference, without_quic, wireguard_profile = profiles
+    assert all('dns' not in config for config in (system, without_quic, wireguard_profile))
+    assert xray['dns']['servers'] == ['1.1.1.1', '8.8.8.8']
+    assert xray['routing']['rules'][1] == {
         'type': 'field', 'outboundTag': 'dns-out', 'port': '53', 'network': 'tcp,udp'}
-    assert profile['routing']['domainStrategy'] == 'AsIs'
-    happ_subscription_profiles._replace_dns(profile, None)
-    assert {**profile, 'remarks': regular[0]['remarks'], 'meta': regular[0]['meta']} == regular[0]
+    assert all(p['routing']['domainStrategy'] == 'AsIs'
+               for p in (system, xray, without_quic, wireguard_profile))
+    assert reference['routing']['domainStrategy'] == 'IPIfNonMatch'
+    assert reference['outbounds'][0]['tag'] == 'direct'
+    assert reference['dns'] == {'servers': ['8.8.8.8', '1.1.1.1'], 'queryStrategy': 'UseIP'}
+    happ_subscription_profiles._replace_dns(xray, None)
+    assert {**xray, 'remarks': system['remarks'], 'meta': system['meta']} == system
+    assert without_quic['routing']['rules'].pop(0) == {
+        'type': 'field', 'protocol': ['quic'], 'outboundTag': 'block',
+    }
+    assert {**without_quic, 'remarks': system['remarks'], 'meta': system['meta']} == system
+    assert wireguard_profile['routing'] == system['routing']
+    assert next(o for o in wireguard_profile['outbounds'] if o['tag'] == 'vpn')['protocol'] == 'wireguard'
     assert browser_client.get(sibling_url).data == sibling.data
 
     trial.write_bytes(trial.read_bytes() + b'\n\njunk')

@@ -1,4 +1,4 @@
-"""Build the three pairs of mainstream Happ profiles from the existing exports."""
+"""Build standard Happ profiles and a device-scoped Smart VPN comparison."""
 
 import base64
 import hashlib
@@ -89,7 +89,48 @@ def _apply_default_network_settings(profile):
     direct = next(outbound for outbound in outbounds if outbound["tag"] == "direct")
     direct["settings"]["domainStrategy"] = "UseIPv4"
     direct["streamSettings"]["sockopt"].pop("domainStrategy")
-    rules.insert(0, {"type": "field", "protocol": ["quic"], "outboundTag": "block"})
+    _block_quic(profile)
+
+
+def _block_quic(profile):
+    profile["routing"]["rules"].insert(
+        0, {"type": "field", "protocol": ["quic"], "outboundTag": "block"},
+    )
+
+
+def _with_wireguard(profile, device, mode, rules):
+    wireguard = deepcopy(profile)
+    outbound = _vpn_outbound(happ_pilot.exported_config(device, mode, rules, "wireguard"))
+    wireguard["outbounds"] = [
+        outbound if current["tag"] == "vpn" else current for current in wireguard["outbounds"]
+    ]
+    return wireguard
+
+
+def _smart_test_profiles(device, source, rules):
+    xray = deepcopy(source)
+    _keep_client_resolved_routes(xray)
+    system = deepcopy(xray)
+    _replace_dns(system, None)
+
+    reference = deepcopy(xray)
+    _apply_default_network_settings(reference)
+    without_quic = deepcopy(system)
+    _block_quic(without_quic)
+    wireguard = _with_wireguard(system, device, "custom", rules)
+
+    label, _ = _LABELS["custom"]
+    variants = (
+        (system, "Системный DNS", "VLESS · DNS через систему"),
+        (xray, "DNS Xray", "VLESS · встроенный DNS"),
+        (reference, "Как в Quattro", "DNS и маршрутизация Quattro"),
+        (without_quic, "Без QUIC", "VLESS · системный DNS"),
+        (wireguard, "WireGuard", "WireGuard · системный DNS"),
+    )
+    for profile, name, description in variants:
+        profile["remarks"] = label + " · " + name
+        profile.setdefault("meta", {})["serverDescription"] = description
+    return [profile for profile, _, _ in variants]
 
 
 def standard_profiles(device, configs, rules, *, xray_dns_trial=False):
@@ -102,36 +143,22 @@ def standard_profiles(device, configs, rules, *, xray_dns_trial=False):
     if len(sources) != len(_MODE_ORDER):
         return None
 
-    trial_profile = None
     profiles = []
     with core._wireguard_lock:
+        if xray_dns_trial and not device["safe_internet"]:
+            return _smart_test_profiles(device, sources["custom"], rules)
         for mode in _MODE_ORDER:
             vless = deepcopy(sources[mode])
             if not device["safe_internet"]:
                 _keep_client_resolved_routes(vless)
-                if xray_dns_trial:
-                    if mode == "custom":
-                        trial_profile = deepcopy(vless)
-                        trial_profile["remarks"] = "🧪 Умный VPN · DNS Xray"
-                        trial_profile.setdefault("meta", {})["serverDescription"] = "Тест встроенного DNS"
-                    _replace_dns(vless, None)
-                else:
-                    _apply_default_network_settings(vless)
-            wireguard = deepcopy(vless)
-            wg_config = happ_pilot.exported_config(device, mode, rules, "wireguard")
-            wg_outbound = _vpn_outbound(wg_config)
-            wireguard["outbounds"] = [
-                wg_outbound if outbound["tag"] == "vpn" else outbound
-                for outbound in wireguard["outbounds"]
-            ]
+                _apply_default_network_settings(vless)
+            wireguard = _with_wireguard(vless, device, mode, rules)
             label, description = _LABELS[mode]
             vless["remarks"] = label
             wireguard["remarks"] = label + " · ПК при раздаче"
             for profile in (vless, wireguard):
                 profile.setdefault("meta", {})["serverDescription"] = description
             profiles.extend((vless, wireguard))
-    if trial_profile is not None:
-        profiles.append(trial_profile)
     return profiles
 
 
