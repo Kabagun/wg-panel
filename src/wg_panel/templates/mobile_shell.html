@@ -1,7 +1,12 @@
 {% macro install_control(mobile=false) %}
+{% set action %}
+  <img src="{{ url_for('static', filename='favicon.svg') }}" width="24" height="24" alt="">
+  {{ tr('pwa_install_action') }}
+  {{ icon('down', 16) }}
+{% endset %}
 <div class="pwa-install{{ ' pwa-menu-install' if mobile }}" data-pwa-install{% if not mobile %} hidden{% endif %}>
-  <button type="button" class="pwa-install-action" data-pwa-prompt hidden>{{ icon('down', 17) }}{{ tr('pwa_install_action') }}</button>
-  <a class="pwa-install-action" href="{{ url_for('pwa_install') }}" data-pwa-fallback{% if request.endpoint == 'pwa_install' %} aria-current="page"{% endif %}>{{ icon('phone', 17) }}{{ tr('pwa_install_mobile_action') }}</a>
+  <button type="button" class="pwa-install-action" data-pwa-prompt hidden>{{ action }}</button>
+  <a class="pwa-install-action" href="{{ url_for('pwa_install') }}" data-pwa-fallback{% if request.endpoint == 'pwa_install' %} aria-current="page"{% endif %}>{{ action }}</a>
 </div>
 {% endmacro %}
 
@@ -11,6 +16,8 @@
 {% macro account_panel() %}
 <div class="mobile-account-panel">
   <div class="mobile-account-identity" data-tour-anchor="account-info"><strong>{{ current_username }}</strong><span>{{ tr('ui_admin' if is_admin else 'ui_member') }}</span></div>
+  {% if tour_account_key|default(false) %}<button class="mobile-logout cabinet-tour-start" type="button" data-tour-start hidden>{{ icon('info', 18) }}{{ tr('ui_tour_title') }}</button>{% endif %}
+  {{ install_control(mobile=true) }}
   {% if is_admin or (family_dns_available|default(false) and requests_endpoint != 'family_dns_requests_page') %}
   <nav aria-label="{{ tr('ui_workspace') }}">
     {% if family_dns_available|default(false) and requests_endpoint != 'family_dns_requests_page' %}<a href="{{ url_for('family_dns_requests_page') }}">{{ icon('globe', 19) }}{{ tr('family_request_title') }}</a>{% endif %}
@@ -24,8 +31,6 @@
     {% endif %}
   </nav>
   {% endif %}
-  {{ install_control(mobile=true) }}
-  {% if tour_account_key|default(false) %}<button class="mobile-logout cabinet-tour-start" type="button" data-tour-start hidden>{{ icon('info', 18) }}{{ tr('ui_tour_title') }}</button>{% endif %}
   <button type="submit" class="mobile-logout" form="logout-form">{{ icon('logout', 18) }}{{ tr('nav_logout') }}</button>
 </div>
 {% endmacro %}

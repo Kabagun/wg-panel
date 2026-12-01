@@ -14,6 +14,7 @@ from werkzeug.datastructures import MultiDict
 from wg_panel import app, core, family_dns, family_dns_requests, happ_shared_rules, security
 from wg_panel import family_dns_notifications as notices
 from wg_panel import smart_vpn_catalog
+from wg_panel.i18n import t
 from wg_panel.routes import happ_rules as pages
 from wg_panel.routes import telegram as callbacks
 
@@ -119,29 +120,41 @@ def test_member_catalog_groups_existing_rules_and_offers_manual_categories(runti
 
 
 @pytest.mark.parametrize("view", [None, "results"])
-def test_every_named_catalog_service_loads_a_distinct_local_logo(runtime, view):
+def test_catalog_loads_distinct_local_service_and_category_artwork(runtime, monkeypatch, view):
     services = smart_vpn_catalog._SERVICES
     expected = {service.title: f"/static/route-{service.mark}.svg" for service in services}
-    assert len(set(expected.values())) == len(services)
+    categories = {
+        f"fixture-{category}.example.org": category
+        for category in smart_vpn_catalog.CATEGORIES
+    }
+    expected.update({
+        t(f"smart_category_{category}", "en"): f"/static/catalog-category-{category}.svg"
+        for category in categories.values()
+    })
+    assert len(set(expected.values())) == len(services) + len(categories)
     runtime.snapshot["rules"] = [
-        *(f"domain:{service.domains[0]}" for service in services),
-        "domain:unbranded.example.org",
+        *(f"domain:fixture.{service.domains[0]}" for service in services),
+        *(f"domain:{domain}" for domain in categories),
+        "domain:another.example.org",
     ]
+    monkeypatch.setattr(family_dns_requests, "smart_member_catalog", lambda _account: ([], categories))
     client = browser("member")
-    response = client.get("/happ/requests", query_string={"view": view} if view else {})
+    response = client.get(
+        "/happ/requests", query_string={"view": view, "q": "fixture"} if view else {},
+    )
     assert response.status_code == 200
-    page = DashboardHTML(response.get_data(as_text=True))
+    html = response.get_data(as_text=True)
+    assert ("another.example.org" in html) == (view is None)
+    page = DashboardHTML(html)
     actual = {}
     for row in page.with_class("smart-catalog-group"):
         nodes = page.within(row)
         name, = [node["text"] for node in nodes if node["tag"] == "strong"]
         mark, = [node for node in nodes if node["attrs"].get("class") == "smart-catalog-mark"]
         assert mark["attrs"]["aria-hidden"] == "true"
-        image, = page.within(mark)[:1]
-        if name == "Other sites":
-            assert image["tag"] == "svg"
-            continue
+        image, = page.within(mark)
         assert image["tag"] == "img" and image["attrs"]["alt"] == ""
+        assert image["attrs"]["width"] == image["attrs"]["height"] == "24"
         actual[name] = image["attrs"]["src"]
     assert actual == expected
 

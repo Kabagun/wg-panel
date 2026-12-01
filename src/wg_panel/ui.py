@@ -42,11 +42,6 @@ ICONS = {
     "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/>',
     "qr": '<path d="M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h2v2h-2zm4 0h2v6h-6v-2m-3-7h3m-3-8v4M3 12h5"/>',
     "globe": '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
-    "sparkles": '<path d="M10 3c0 4.5-2.5 7-7 7 4.5 0 7 2.5 7 7 0-4.5 2.5-7 7-7-4.5 0-7-2.5-7-7Zm9 11v6m-3-3h6"/>',
-    "music": '<path d="M9 18V5l12-2v13M9 9l12-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="18" cy="16" rx="3" ry="2"/>',
-    "newspaper": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4v4H7zm8 0h2m-2 4h2M7 16h10"/>',
-    "code": '<path d="m8 6-5 6 5 6m8-12 5 6-5 6m-2-15-4 18"/>',
-    "credit-card": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
 }
 
 

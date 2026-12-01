@@ -120,7 +120,7 @@ def test_desktop_install_control_starts_hidden_and_mobile_menu_keeps_guide():
         page = render_page("base.html", "ui_devices")
     sidebar = page.split('<aside class="sidebar"', 1)[1].split("</aside>", 1)[0]
     install = sidebar.split('data-pwa-install hidden>', 1)[1].split("</div>", 1)[0]
-    assert 'href="/pwa/install" data-pwa-fallback' in install and "Кабинет на телефоне" in install
+    assert 'href="/pwa/install" data-pwa-fallback' in install and t("pwa_install_action", "ru") in install
     assert "data-pwa-prompt hidden" in install
     assert "pwa-manual" not in page and "/help/install" not in sidebar
     assert "Ctrl+D" not in page and "⌘D" not in page

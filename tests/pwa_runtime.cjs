@@ -278,7 +278,11 @@ function testTourThenInstall() {
     assert.equal(first.notice.hidden, true);
     first.events.get("cabinet-tour-finished")();
     first.dismiss.click();
-    assert.equal(startInstallControl({ ...config, tourState: "settled" }).notice.hidden, true);
+    const later = startInstallControl({ ...config, tourState: "settled" });
+    assert.equal(later.notice.hidden, true);
+    assert.equal(later.accountControl.hidden, false);
+    assert.equal(later.accountFallback.hidden, false);
+    assert.equal(later.accountFallback.href, absolute(`/pwa/install?platform=${userAgent === PHONE ? "ios" : "android"}`));
     assert.equal(startInstallControl({ ...config, account: "second", tourState: "settled" }).notice.hidden, false);
     localStorage.removeItem("wg-panel:pwa-install-v3:first");
   }

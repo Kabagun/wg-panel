@@ -258,9 +258,10 @@
       installGuide.hidden = progress.step !== "account" || !["ios", "android"].includes(platform);
       if (installGuide.hidden) return;
       installGuide.href = link.href;
-      description.textContent = platform === "ios"
-        ? say("Чтобы открывать кабинет с экрана «Домой», в Safari нажмите «Поделиться» и «На экран Домой».", "To open the cabinet from your Home Screen, tap Share in Safari, then Add to Home Screen.")
-        : say("Добавьте кабинет на главный экран. В меню браузера нажмите «Установить приложение» или «Добавить на главный экран».", "Add the cabinet to your home screen. In your browser menu, tap Install app or Add to home screen.");
+      const instruction = platform === "ios"
+        ? say("В Safari нажмите «Поделиться» → «На экран Домой».", "In Safari, tap Share → Add to Home Screen.")
+        : say("В меню браузера нажмите «Установить приложение» или «Добавить на главный экран».", "In the browser menu, tap Install app or Add to home screen.");
+      description.textContent = instruction + " " + say("Вернуться к установке можно через меню аккаунта → «Установить кабинет».", "To install later, open the account menu and select Install panel.");
     }
 
     function placeMobileGuide(region) {

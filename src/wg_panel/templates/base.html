@@ -8,7 +8,7 @@
   <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}">
   {% include 'pwa_head.html' %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css', v='profile-install-1') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ui-refinement.css') }}">
   {% if request.endpoint in ['add_device', 'view_device', 'view_happ_device', 'smart_vpn_requests_page', 'family_dns_requests_page'] %}
   <link rel="stylesheet" href="{{ url_for('static', filename='member-ui.css') }}">
@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='cabinet-admin-auth.css') }}">
   {% if tour_account_key|default(false) %}
   <link rel="stylesheet" href="{{ url_for('static', filename='cabinet-tour.css', v='mobile-flow-1') }}">
-  <script src="{{ url_for('static', filename='cabinet-tour.js', v='guide-actions-2') }}" defer></script>
+  <script src="{{ url_for('static', filename='cabinet-tour.js', v='profile-install-1') }}" defer></script>
   {% endif %}
 </head>
 <body class="{{ 'auth-body' if auth_view else 'app-body' }}{% if request.endpoint and (request.endpoint.startswith('admin_') or request.endpoint in ['traffic_page', 'happ_pilot']) %} admin-body{% endif %}">

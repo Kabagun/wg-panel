@@ -89,10 +89,14 @@ def test_auth_pages_have_no_private_mobile_navigation(runtime):
     assert not document.with_class('mobile-dock')
 
 
-def test_mobile_account_keeps_the_panel_install_guide_link(runtime):
-    document = page('alice')
-    mobile, = document.with_class('mobile-header')
-    links = [node for node in document.within(mobile) if node['tag'] == 'a']
+@pytest.mark.parametrize('path', ['/dashboard', '/add', '/happ/requests'])
+def test_mobile_account_keeps_the_panel_install_guide_link(runtime, path):
+    document = page('alice', path)
+    menu, = document.with_class('mobile-account-panel')
+    controls = document.within(menu)
+    links = [node for node in controls if node['tag'] == 'a']
     guide, = [node for node in links if node['attrs']['href'] == '/pwa/install']
-    assert guide['text'] == t('pwa_install_mobile_action', 'ru')
+    prompt, = [node for node in controls if 'data-pwa-prompt' in node['attrs']]
+    assert any('data-tour-start' in node['attrs'] for node in controls)
+    assert guide['text'].strip() == prompt['text'].strip() == t('pwa_install_action', 'ru')
     assert '/help/install' not in {node['attrs']['href'] for node in links}

@@ -1,22 +1,19 @@
-{% set category_icons = {
-  'ai': 'sparkles',
-  'music': 'music',
-  'social': 'users',
-  'news': 'newspaper',
-  'software': 'code',
-  'network': 'router',
-  'payments': 'credit-card',
-} %}
+{% set category_artwork = ('ai', 'music', 'social', 'news', 'software', 'network', 'payments', 'other') %}
 <div id="catalog-results" data-summary="{{ tr('smart_catalog_search_count').format(count=match_count) }}">
   {% for row in services %}
+  {% set category = row.categories[0] %}
+  {% if row.mark %}
+    {% set artwork = 'route-' ~ row.mark %}
+  {% else %}
+    {% set artwork = 'catalog-category-' ~ (category if category in category_artwork else 'other') %}
+  {% endif %}
   <details class="smart-catalog-group"{% if search_query and match_count <= 10 %} open{% endif %}>
     <summary>
       <span class="smart-catalog-mark" aria-hidden="true">
-        {% if row.mark %}<img src="{{ url_for('static', filename='route-' ~ row.mark ~ '.svg') }}" alt="" width="24" height="24">
-        {% else %}{{ icon(category_icons.get(row.categories[0], 'globe'), 21) }}{% endif %}
+        <img src="{{ url_for('static', filename=artwork ~ '.svg') }}" alt="" width="24" height="24">
       </span>
       <span class="smart-catalog-group-copy">
-        <strong>{{ row.title or tr('smart_category_' ~ row.categories[0]) }}</strong>
+        <strong>{{ row.title or tr('smart_category_' ~ category) }}</strong>
         {% if row.title %}<span class="smart-catalog-group-category">{% for category in row.categories %}{{ tr('smart_category_' ~ category) }}{% if not loop.last %} · {% endif %}{% endfor %}</span>{% endif %}
       </span>
       <span class="smart-catalog-count" aria-label="{{ tr('smart_catalog_domain_count').format(count=row.domains|length) }}">{{ row.domains|length }}</span>
