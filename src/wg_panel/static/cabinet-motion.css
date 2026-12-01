@@ -1,0 +1,36 @@
+/* Keep the current screen visible while the browser loads the next one. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  ::view-transition { pointer-events: none; }
+
+  ::view-transition-group(root) {
+    animation-duration: 180ms;
+    animation-timing-function: ease-in-out;
+  }
+
+  /* AJAX tab changes replace the workspace, but only the panel below the tabs moves. */
+  [data-device-tab-change] > .device-tabs + * {
+    animation: device-panel-arrive 180ms ease-out;
+  }
+
+  @keyframes device-panel-arrive {
+    from { opacity: .7; transform: translateY(3px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .smart-catalog-group > summary > svg {
+    transition: transform 160ms ease-out;
+  }
+
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) and (transition-behavior: allow-discrete) {
+    .smart-catalog-group::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      transition: block-size 160ms ease-out, content-visibility 160ms allow-discrete;
+    }
+
+    .smart-catalog-group[open]::details-content { block-size: auto; }
+  }
+}

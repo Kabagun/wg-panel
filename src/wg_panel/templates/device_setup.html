@@ -1,6 +1,6 @@
 {% macro device_setup_assets(client) %}
   <link rel="stylesheet" href="{{ url_for('static', filename='device-setup.css') }}">
-  <script defer src="{{ url_for('static', filename='device-navigation.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='device-navigation.js', v='motion-1') }}"></script>
   {% if client == 'happ' %}
   <script id="happ-windows-architecture">
   (() => {

@@ -44,23 +44,6 @@
   margin-top: 18px;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .cabinet-tour[open] {
-    animation: tour-appear 260ms ease-out both;
-  }
-  .cabinet-tour[open] .cabinet-tour-card {
-    animation: tour-card-arrive 260ms ease-out;
-  }
-  .cabinet-tour.is-intro[open] {
-    animation: tour-appear 460ms ease-out both;
-  }
-  .cabinet-tour.is-intro[open] .cabinet-tour-card {
-    animation-duration: 460ms;
-  }
-  @keyframes tour-appear { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes tour-card-arrive { from { transform: translateY(8px); } to { transform: none; } }
-}
-
 .cabinet-tour-ring,
 .cabinet-tour-pointer {
   position: absolute;

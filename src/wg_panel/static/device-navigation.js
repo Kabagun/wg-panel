@@ -108,6 +108,9 @@
 
       if (!fromHistory) window.history.pushState(null, "", url);
       rendered = url;
+      if (replacement.dataset.deviceSection !== view.dataset.deviceSection) {
+        replacement.setAttribute("data-device-tab-change", "");
+      }
       view.replaceWith(replacement);
       view = replacement;
       setupInstaller();

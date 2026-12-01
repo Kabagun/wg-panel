@@ -37,7 +37,12 @@
     let trigger = null;
     let busy = false;
     let frame = 0;
+    let layoutFrame = 0;
     let observed = null;
+    let watched = null;
+    let tracking = false;
+    let coachAnimation = null;
+    let shownStep = null;
 
     function store(key, value) {
       try {
@@ -179,9 +184,7 @@
       return name === "home" ? document.querySelector(".mobile-brand") : null;
     }
 
-    function restorePage() {
-      if (dialog.parentElement !== body) body.append(dialog);
-      delete root.dataset.tourLayout;
+    function releaseStep() {
       observed?.removeAttribute("data-tour-highlight");
       if (originalHref !== null && activeAction) activeAction.setAttribute("href", originalHref);
       for (const [element, previous] of descriptions) {
@@ -193,6 +196,12 @@
       originalHref = null;
       for (const element of inert.splice(0)) element.inert = false;
       for (const fallback of shownFallbacks.splice(0)) fallback.hidden = true;
+    }
+
+    function restorePage() {
+      releaseStep();
+      delete root.dataset.tourLayout;
+      if (dialog.parentElement !== body) body.append(dialog);
     }
 
     function isolate(elements) {
@@ -264,33 +273,40 @@
       description.textContent = instruction + " " + say("Вернуться к установке можно через меню аккаунта → «Установить кабинет».", "To install later, open the account menu and select Install panel.");
     }
 
-    function placeMobileGuide(region) {
-      if (!compact.matches) return;
-      card.style.width = card.style.height = card.style.maxHeight = "";
-      card.style.left = card.style.top = "";
-      ring.hidden = pointer.hidden = true;
-      if (!region) {
-        root.dataset.tourLayout = "center";
-        return;
+    function placeGuide(region) {
+      let layout = null;
+      let parent = body;
+      let before = null;
+      if (compact.matches) {
+        region?.setAttribute("data-tour-highlight", "");
+        if (!region) layout = "center";
+        else if (region.closest("#main")) {
+          layout = "inline";
+          if (routingSlot && !routingSlot.hidden) {
+            if (routingSlot.style.height) routingSlot.style.removeProperty("height");
+            parent = routingSlot;
+          } else {
+            before = region.closest(".cabinet-example-tabs, form") ?? region;
+            parent = before.parentElement;
+          }
+        } else layout = region.closest(".mobile-dock") ? "above-dock" : "bottom";
       }
-      region.setAttribute("data-tour-highlight", "");
-      if (region.closest("#main")) {
-        root.dataset.tourLayout = "inline";
-        if (routingSlot && !routingSlot.hidden) {
-          routingSlot.style.removeProperty("height");
-          routingSlot.append(dialog);
-        } else {
-          const block = region.closest(".cabinet-example-tabs, form") ?? region;
-          block.before(dialog);
-        }
-      } else {
-        root.dataset.tourLayout = region.closest(".mobile-dock") ? "above-dock" : "bottom";
+
+      if (layout !== (root.dataset.tourLayout ?? null)) {
+        if (layout) {
+          root.dataset.tourLayout = layout;
+          card.style.width = card.style.height = card.style.maxHeight = "";
+          card.style.left = card.style.top = "";
+          ring.hidden = pointer.hidden = true;
+        } else delete root.dataset.tourLayout;
+      }
+      if (dialog.parentElement !== parent || (before && dialog.nextElementSibling !== before)) {
+        parent.insertBefore(dialog, before);
       }
     }
 
     function position() {
-      frame = 0;
-      if (!dialog.open || root.dataset.tourLayout) return;
+      if (!dialog.open || compact.matches || root.dataset.tourLayout) return;
       const viewport = dialog.getBoundingClientRect();
       const edge = 12;
       const gap = 13;
@@ -308,19 +324,22 @@
       const targetVisible = rect && rect.right > 0 && rect.bottom > 0
         && rect.left < viewport.width && rect.top < viewport.height;
       ring.hidden = !targetVisible;
-      if (targetVisible) {
-        const left = clip(rect.left - 4, 2, viewport.width - 2);
-        const right = clip(rect.right + 4, 2, viewport.width - 2);
-        const top = clip(rect.top - 4, 2, viewport.height - 2);
-        const bottom = clip(rect.bottom + 4, 2, viewport.height - 2);
-        Object.assign(ring.style, {left: left + "px", top: top + "px", width: right - left + "px", height: bottom - top + "px"});
-      }
+      const bounds = targetVisible ? {
+        left: clip(rect.left - 4, 2, viewport.width - 2),
+        right: clip(rect.right + 4, 2, viewport.width - 2),
+        top: clip(rect.top - 4, 2, viewport.height - 2),
+        bottom: clip(rect.bottom + 4, 2, viewport.height - 2),
+      } : null;
+      if (bounds) Object.assign(ring.style, {
+        left: bounds.left + "px", top: bounds.top + "px",
+        width: bounds.right - bounds.left + "px", height: bounds.bottom - bounds.top + "px",
+      });
       if (slot) {
-        const bounds = slot.getBoundingClientRect();
-        x = bounds.left - viewport.left;
-        y = bounds.top - viewport.top;
-      } else if (targetVisible) {
-        const {left, right, top, bottom} = ring.getBoundingClientRect();
+        const slotBounds = slot.getBoundingClientRect();
+        x = slotBounds.left - viewport.left;
+        y = slotBounds.top - viewport.top;
+      } else if (bounds) {
+        const {left, right, top, bottom} = bounds;
         const centerX = (left + right) / 2;
         const centerY = (top + bottom) / 2;
         x = clip(centerX - width / 2, edge, viewport.width - width - edge);
@@ -351,19 +370,65 @@
     }
 
     function schedulePosition() {
-      if (!root.dataset.tourLayout && !frame && dialog.open) frame = requestAnimationFrame(position);
+      if (tracking && !frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          position();
+        });
+      }
     }
 
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedulePosition) : null;
 
-    function observe(element) {
-      if (observed) observer?.unobserve(observed);
-      observed = element;
-      if (element) observer?.observe(element);
+    function trackPosition(needed) {
+      const target = needed ? observed : null;
+      if (watched !== target) {
+        if (watched) observer?.unobserve(watched);
+        if (target) observer?.observe(target);
+        watched = target;
+      }
+      if (needed === tracking) return;
+      tracking = needed;
+      const listen = needed ? "addEventListener" : "removeEventListener";
+      window[listen]("scroll", schedulePosition, {capture: true, passive: true});
+      window[listen]("resize", schedulePosition);
+      window.visualViewport?.[listen]("resize", schedulePosition);
+      if (!needed && frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+    }
+
+    function revealIfNeeded(element, inset = 12) {
+      const rect = element.getBoundingClientRect();
+      const top = window.visualViewport?.offsetTop ?? 0;
+      const bottom = top + (window.visualViewport?.height ?? innerHeight);
+      if (rect.top >= top + inset && rect.bottom <= bottom - inset) return;
+      element.scrollIntoView({block: "nearest", inline: "nearest",
+        behavior: reducedMotion.matches ? "instant" : "smooth"});
+    }
+
+    function stopCoachAnimation() {
+      coachAnimation?.cancel();
+      coachAnimation = null;
+    }
+
+    function animateCoach(first) {
+      stopCoachAnimation();
+      if (reducedMotion.matches || !card.animate) return;
+      coachAnimation = card.animate([
+        {opacity: first ? 0.7 : 0.92, transform: first ? "translateY(6px)" : "translateY(3px)"},
+        {opacity: 1, transform: "none"},
+      ], {duration: first ? 200 : 150, easing: "ease-out"});
+    }
+
+    function stepKey({step, revealed}) {
+      return step + ":" + Boolean(revealed);
     }
 
     function showStep(focus = true) {
-      restorePage();
+      const previousFocus = dialog.contains(document.activeElement) ? document.activeElement : null;
+      releaseStep();
       const viewingRoutes = progress.step === "routing" || progress.step === "compare";
       if (routingSlot) routingSlot.hidden = !viewingRoutes;
       dialog.classList.toggle("is-routing", viewingRoutes);
@@ -391,41 +456,36 @@
         progress.step === "welcome" ? say("Остаться здесь", "Stay here") : say("Назад", "Back");
       next.hidden = !nextLabel;
       next.textContent = nextLabel ?? "";
-      placeMobileGuide(region);
+      placeGuide(region);
       isolate([region, document.querySelector("[data-example-exit]")]);
-      const alreadyOpen = dialog.open;
-      if (!alreadyOpen) dialog.show();
-      observe(region);
-      if (root.dataset.tourLayout === "inline" && focus) {
-        const bounds = dialog.getBoundingClientRect();
-        if (bounds.top < 0 || bounds.bottom > innerHeight) dialog.scrollIntoView({block: "start", behavior: "instant"});
-      } else if (target && !root.dataset.tourLayout && !viewingRoutes) {
-        const rect = target.getBoundingClientRect();
-        if (rect.top < 16 || rect.bottom > innerHeight - 16) {
-          target.scrollIntoView({block: "center", behavior: reducedMotion.matches ? "instant" : "smooth"});
-        }
-      }
+      const first = !dialog.open;
+      if (first) dialog.show();
+      observed = region;
+      trackPosition(!compact.matches);
       position();
+      const currentStep = stepKey(progress);
       if (focus) {
         title.focus({preventScroll: true});
-        if (alreadyOpen && !reducedMotion.matches && card.animate) {
-          card.animate([{opacity: 0.65, transform: "translateY(5px)"}, {opacity: 1, transform: "none"}],
-            {duration: 220, easing: "ease-out"});
-        }
+        if (root.dataset.tourLayout === "inline") revealIfNeeded(title);
+        else if (target && !compact.matches && !viewingRoutes) revealIfNeeded(target);
+        if (first || shownStep !== currentStep) animateCoach(first);
+      } else if (previousFocus && document.activeElement !== previousFocus && visible(previousFocus)) {
+        previousFocus.focus({preventScroll: true});
       }
+      shownStep = currentStep;
     }
 
     function save() {
       store(storageKey, progress);
     }
 
-    function setStep(step, navigate) {
+    function setStep(step, navigate, focus = true) {
       if (!progress) return;
       progress.step = step;
       progress.revealed = false;
       save();
       if (navigate) location.assign(navigate);
-      else showStep();
+      else showStep(focus);
     }
 
     function resume(saved) {
@@ -455,7 +515,7 @@
       }
       emit("active", "resume");
       save();
-      showStep();
+      showStep(!dialog.open || shownStep !== stepKey(saved));
       return true;
     }
 
@@ -465,6 +525,23 @@
       save();
       emit("active", "start");
       showStep();
+    }
+
+    function suspendGuide() {
+      stopCoachAnimation();
+      trackPosition(false);
+      if (layoutFrame) {
+        cancelAnimationFrame(layoutFrame);
+        layoutFrame = 0;
+      }
+    }
+
+    function closeGuide() {
+      suspendGuide();
+      dialog.close();
+      restorePage();
+      observed = null;
+      shownStep = null;
     }
 
     async function finish(reason) {
@@ -485,9 +562,7 @@
       const {origin, drafts} = progress;
       progress = null;
       save();
-      restorePage();
-      observe(null);
-      dialog.close();
+      closeGuide();
       emit("settled", reason);
       if (navigator.onLine !== false && startRoute() !== origin) {
         store(storageKey + ":return", {route: origin, drafts});
@@ -586,27 +661,41 @@
       const index = items.indexOf(document.activeElement);
       const nextIndex = event.shiftKey ? (index <= 0 ? items.length - 1 : index - 1) : (index + 1) % items.length;
       event.preventDefault();
-      if (viewingRoutes && !compact.matches && card.contains(items[nextIndex])) routingSlot.scrollIntoView({block: "nearest"});
-      items[nextIndex].focus({preventScroll: !viewingRoutes && root.dataset.tourLayout !== "inline"});
+      const item = items[nextIndex];
+      item.focus({preventScroll: true});
+      if (viewingRoutes && !compact.matches && card.contains(item)) revealIfNeeded(routingSlot);
+      else if (viewingRoutes || root.dataset.tourLayout === "inline") revealIfNeeded(item);
     });
-    window.addEventListener("scroll", schedulePosition, {capture: true, passive: true});
-    window.addEventListener("resize", schedulePosition);
-    window.visualViewport?.addEventListener("resize", schedulePosition);
-    compact.addEventListener("change", () => { if (progress) showStep(false); });
-    window.addEventListener("appinstalled", () => { if (progress) showInstallGuide(); });
-    mobile.addEventListener("change", () => {
-      if (progress?.step === "catalog" && progress.revealed && !mobile.matches) setStep("account");
-      else if (progress) showStep(false);
+
+    function refreshLayout() {
+      if (!progress || layoutFrame) return;
+      layoutFrame = requestAnimationFrame(() => {
+        layoutFrame = 0;
+        if (!progress) return;
+        stopCoachAnimation();
+        if (progress.step === "catalog" && progress.revealed && !mobile.matches) setStep("account", null, false);
+        else showStep(false);
+      });
+    }
+
+    compact.addEventListener("change", refreshLayout);
+    mobile.addEventListener("change", refreshLayout);
+    reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) stopCoachAnimation(); });
+    window.addEventListener("appinstalled", () => {
+      if (progress) {
+        showInstallGuide();
+        schedulePosition();
+      }
     });
-    window.addEventListener("pagehide", restorePage);
+    // Keep the last complete layout in the back-forward cache. Restore or remove
+    // it on pageshow after checking the current tab's progress.
+    window.addEventListener("pagehide", suspendGuide);
     window.addEventListener("pageshow", (event) => {
       if (!event.persisted) return;
       restoreDraft();
       if (!resume(read(storageKey))) {
         progress = null;
-        restorePage();
-        observe(null);
-        dialog.close();
+        closeGuide();
         emit("settled", "resume-ended");
       }
     });
