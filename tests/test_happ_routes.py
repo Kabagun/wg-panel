@@ -79,6 +79,21 @@ def rules_form(**changes):
 
 
 @pytest.fixture
+def happ_usage_clock(monkeypatch):
+    from wg_panel.routes import happ as routes
+
+    class Clock(datetime):
+        current = datetime(2026, 11, 15, 12, tzinfo=UTC)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current.astimezone(tz) if tz else cls.current.replace(tzinfo=None)
+
+    monkeypatch.setattr(routes, 'datetime', Clock)
+    return Clock
+
+
+@pytest.fixture
 def runtime(monkeypatch, tmp_path):
     data = tmp_path / "data"
     wg = tmp_path / "wireguard"
@@ -222,7 +237,7 @@ def test_ordinary_public_subscription_exports_public_dns_and_hourly_import_heade
 
 
 def test_subscription_presentation_uses_new_trusted_usage_without_collecting_or_leaking_history(
-        runtime, monkeypatch):
+        runtime, monkeypatch, happ_usage_clock):
     from wg_panel import happ_runtime
     from wg_panel.happ_subscription_usage import record_sample
 
@@ -445,7 +460,7 @@ def test_account_scoped_tcp_dns_bundle_preserves_policy_headers_and_stored_confi
 
 
 @pytest.mark.family_archive
-def test_admin_comparison_bundle_has_six_named_modes_and_keeps_other_subscriptions(runtime, monkeypatch):
+def test_admin_comparison_bundle_has_six_named_modes_and_keeps_other_subscriptions(runtime, monkeypatch, happ_usage_clock):
     from test_happ_transports import VLESS
 
     from wg_panel import happ_runtime

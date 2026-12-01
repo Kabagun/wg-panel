@@ -19,6 +19,7 @@ from test_happ_routes import (  # noqa: F401
     ROUTER,
     SECOND,
     browser,
+    happ_usage_clock,
     runtime,
     subscription,
 )
@@ -26,26 +27,12 @@ from test_happ_routes import (  # noqa: F401
 from wg_panel import core, happ_pilot, traffic, wireguard
 from wg_panel.happ_device_access import device_access_token
 from wg_panel.happ_subscription_usage import record_sample
-from wg_panel.routes import happ as routes
 
 
 def page(name=PILOT, token=None):
     device = wireguard.get_device(name)
     token = token or device_access_token(device, core.load_users()[device['owner']])
     return f'/device/{name}/happ/access/{token}'
-
-
-@pytest.fixture
-def frozen(monkeypatch):
-    class Clock(datetime):
-        current = datetime(2026, 11, 15, 12, tzinfo=UTC)
-
-        @classmethod
-        def now(cls, tz=None):
-            return cls.current.astimezone(tz) if tz else cls.current.replace(tzinfo=None)
-
-    monkeypatch.setattr(routes, 'datetime', Clock)
-    return Clock
 
 
 def test_single_subscription_link_opens_device_without_login_or_an_account_session(runtime):
@@ -151,7 +138,7 @@ def test_device_label_is_autoescaped_on_public_page(runtime):
     assert '&lt;img' in response.get_data(as_text=True)
 
 
-def test_month_rollover_resets_header_and_page_without_modifying_history(runtime, frozen):
+def test_month_rollover_resets_header_and_page_without_modifying_history(runtime, happ_usage_clock):
     entry = {'monthly': {'2026-11': {'rx': 10**12, 'tx': 10**12}}}
     record_sample(entry, generation='test', upload_bytes=100, download_bytes=200,
                   sampled_at=datetime(2026, 11, 15, 9, tzinfo=UTC))
@@ -163,7 +150,7 @@ def test_month_rollover_resets_header_and_page_without_modifying_history(runtime
     assert client.get(subscription()).headers['subscription-userinfo'] == 'upload=123; download=456; total=0'
     november = client.get(page()).get_data(as_text=True)
     assert '11.2026' in november and '15.11.2026' in november
-    frozen.current = datetime(2026, 11, 30, 21, tzinfo=UTC)  # Midnight in Minsk.
+    happ_usage_clock.current = datetime(2026, 11, 30, 21, tzinfo=UTC)  # Midnight in Minsk.
     response = client.get(subscription())
     assert response.headers['subscription-userinfo'] == 'upload=0; download=0; total=0'
     banner = base64.b64decode(response.headers['announce'].removeprefix('base64:')).decode()
