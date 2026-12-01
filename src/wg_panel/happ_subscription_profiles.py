@@ -71,8 +71,8 @@ def standard_profiles(device, configs, rules):
                 for outbound in wireguard["outbounds"]
             ]
             label, description = _LABELS[mode]
-            vless["remarks"] = label + " · VLESS"
-            wireguard["remarks"] = label + " · WireGuard"
+            vless["remarks"] = label
+            wireguard["remarks"] = label + " · ПК при раздаче"
             for profile in (vless, wireguard):
                 profile.setdefault("meta", {})["serverDescription"] = description
             profiles.extend((vless, wireguard))

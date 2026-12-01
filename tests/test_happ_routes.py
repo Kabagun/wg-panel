@@ -330,9 +330,9 @@ def test_vless_bundle_pairs_wireguard_and_forwards_os_dns(runtime, monkeypatch):
     assert response.status_code == 200
     bundle = response.get_json()
     assert [profile['remarks'] for profile in bundle] == [
-        '🇫🇮 🧠 Умный VPN · VLESS', '🇫🇮 🧠 Умный VPN · WireGuard',
-        '🇫🇮 🏡 РБ/РФ напрямую · VLESS', '🇫🇮 🏡 РБ/РФ напрямую · WireGuard',
-        '🇫🇮 🌐 Весь интернет · VLESS', '🇫🇮 🌐 Весь интернет · WireGuard',
+        '🇫🇮 🧠 Умный VPN', '🇫🇮 🧠 Умный VPN · ПК при раздаче',
+        '🇫🇮 🏡 РБ/РФ напрямую', '🇫🇮 🏡 РБ/РФ напрямую · ПК при раздаче',
+        '🇫🇮 🌐 Весь интернет', '🇫🇮 🌐 Весь интернет · ПК при раздаче',
     ]
     assert [profile['outbounds'][0]['protocol'] for profile in bundle] == [
         'vless', 'wireguard'] * 3
