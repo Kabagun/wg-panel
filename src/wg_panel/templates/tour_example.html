@@ -4,7 +4,9 @@
 {% set happ = client == 'happ' %}
 {% set app = 'Happ' if happ else 'WireGuard' %}
 {% set sample_name = 'my-phone' %}
-{% set routing = screen.endswith('-routing') %}
+{% set routing = screen.endswith(('-routing', '-compare')) %}
+{% set other_client = 'wireguard' if happ else 'happ' %}
+{% set other_name = 'WireGuard' if happ else 'Happ' %}
 {% block page_assets %}
   {% if routing %}{% include 'route_preview_assets.html' %}{% endif %}
 {% endblock %}
@@ -18,7 +20,7 @@
   </div>
   <div data-tour-inline-slot></div>
   {% if screen == 'choose' %}
-  <header class="page-heading"><h1>{{ 'Выберите приложение' if ru else 'Choose an app' }}</h1></header>
+  <header class="page-heading"><h1>{{ 'Два приложения для VPN' if ru else 'Two apps for VPN' }}</h1></header>
   <nav class="cabinet-example-apps" data-tour-anchor="app-choice" aria-label="{{ tr('happ_client_choice') }}">
     {% for kind, name, glyph in (('happ', 'Happ', 'globe'), ('wireguard', 'WireGuard', 'shield')) %}
     <a class="cabinet-example-app" href="{{ url_for('tour_example', screen=kind ~ '-routing') }}" data-tour-app="{{ kind }}">
@@ -28,6 +30,9 @@
     </a>
     {% endfor %}
   </nav>
+  <a class="button primary tour-routing-continue" data-tour-forward href="{{ url_for('tour_example', screen='happ-routing') }}">
+    {{ 'Далее' if ru else 'Next' }}{{ icon('arrow', 17) }}
+  </a>
   {% elif routing %}
   <div class="tour-routing-layout">
     <div data-tour-routing-slot hidden></div>
@@ -38,8 +43,11 @@
       <noscript><p>{{ tr('picker_' ~ client ~ '_detail') }} {{ tr('device_hotspot_hint') }}</p></noscript>
     </div>
   </div>
-  <a class="button primary tour-routing-continue" href="{{ url_for('tour_example', screen=client ~ '-name') }}">
-    {{ 'К названию устройства' if ru else 'Continue to device name' }}{{ icon('arrow', 17) }}
+  {% set comparing = screen.endswith('-compare') %}
+  <a class="button primary tour-routing-continue" data-tour-forward href="{{ url_for('tour_example', screen=other_client ~ ('-name' if comparing else '-compare')) }}">
+    {% if comparing %}{{ 'К названию устройства' if ru else 'Continue to device name' }}
+    {% else %}{{ ('Посмотреть ' if ru else 'Explore ') ~ other_name }}{% endif %}
+    {{ icon('arrow', 17) }}
   </a>
   {% elif screen.endswith('-name') %}
   <header class="page-heading"><h1>{{ tr('ui_device_name') }}</h1></header>

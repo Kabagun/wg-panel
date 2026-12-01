@@ -9,7 +9,7 @@
     const home = dialog.dataset.tourHome;
     const examplePath = dialog.dataset.tourExample;
     const storageKey = `kabagun:vpn-tour:1:${dialog.dataset.tourAccount}:${dialog.dataset.tourSession}`;
-    const steps = ["devices", "choose", "routing", "name", "profile", "settings", "catalog", "account"];
+    const steps = ["devices", "choose", "routing", "compare", "name", "profile", "settings", "catalog", "account"];
     const catalogPaths = ["/happ/requests", "/admin/happ-rules"];
     const close = dialog.querySelector("[data-tour-close]");
     const back = dialog.querySelector("[data-tour-back]");
@@ -22,6 +22,7 @@
     const pointer = dialog.querySelector("[data-tour-pointer]");
     const card = dialog.querySelector("[data-tour-card]");
     const routingSlot = document.querySelector("[data-tour-routing-slot]");
+    const forwardLink = document.querySelector("[data-tour-forward]");
     const mobile = window.matchMedia("(max-width: 760px)");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const body = document.body;
@@ -208,18 +209,19 @@
       const {step, revealed, app} = progress;
       const kind = app === "wireguard" ? "WireGuard" : "Happ";
       if (step === "intro") return [null, say("Показать, как пользоваться кабинетом?", "Would you like a quick tour?"),
-        say("На учебном устройстве попробуем выбрать приложение и открыть профиль VPN.", "Try choosing an app and opening a VPN profile on a sample device."),
+        say("Посмотрим, как работают Happ и WireGuard, и откроем профиль учебного устройства.", "Explore Happ and WireGuard, then open a sample device profile."),
         false, say("Начать обзор", "Start tour")];
       if (step === "welcome") return ["home", say("Обзор кабинета", "Cabinet guide"),
         say("Перейдите к устройствам, чтобы начать обзор.", "Open Devices to start the guide."), true];
       if (step === "devices") return ["add", say("Попробуйте на примере", "Try an example"),
         say("Нажмите «Добавить устройство», чтобы открыть учебный пример.", "Select Add device to open a training example."), true];
-      if (step === "choose") return ["app-choice", say("Выбор приложения", "App choice"),
-        say("Выберите приложение, чтобы посмотреть, куда оно направляет трафик.", "Choose an app to see how it routes traffic.")];
-      if (step === "routing") return ["routing-demo", say("Как работает " + kind, "How " + kind + " works"),
+      if (step === "choose") return ["app-choice", say("Сравним приложения", "Compare the apps"),
+        say("«Далее» покажет сначала Happ, затем WireGuard. Можно начать с любой карточки.", "Next shows Happ, then WireGuard. You can also start with either card."),
+        false, forwardLink.textContent.trim()];
+      if (routingSlot) return ["routing-demo", say("Как работает " + kind, "How " + kind + " works"),
         app === "happ" ? say("Переключайте режимы и тумблер VPN. Линии показывают, как откроется каждый сайт.", "Try the modes and the VPN switch. Follow the lines to see how each site connects.")
           : say("Попробуйте выключить и включить VPN. Посмотрите, куда идут линии от сайтов.", "Turn VPN off and on and follow the lines from the sites."),
-        false, say("К названию устройства", "Continue to device name")];
+        false, forwardLink.textContent.trim()];
       if (step === "name") return ["sample-open", say("Имя устройства", "Device name"),
         say("Имя уже заполнено. Нажмите «Посмотреть профиль».", "The example has a name. Select View profile."), true];
       if (step === "profile") return revealed
@@ -314,8 +316,9 @@
 
     function showStep(focus = true) {
       restorePage();
-      if (routingSlot) routingSlot.hidden = progress.step !== "routing";
-      dialog.classList.toggle("is-routing", progress.step === "routing");
+      const viewingRoutes = progress.step === "routing" || progress.step === "compare";
+      if (routingSlot) routingSlot.hidden = !viewingRoutes;
+      dialog.classList.toggle("is-routing", viewingRoutes);
       const [name, text, help, isAction, nextLabel] = stepContent();
       const target = name ? findTarget(name) : null;
       const region = name === "profile-action" ? target?.closest("details") : target;
@@ -343,7 +346,7 @@
       const alreadyOpen = dialog.open;
       if (!alreadyOpen) dialog.show();
       observe(region);
-      if (target && progress.step !== "routing") {
+      if (target && !viewingRoutes) {
         const rect = target.getBoundingClientRect();
         if (rect.top < 16 || rect.bottom > innerHeight - 16) {
           target.scrollIntoView({block: "center", behavior: reducedMotion.matches ? "instant" : "smooth"});
@@ -448,9 +451,11 @@
         showStep();
         return;
       }
+      const otherApp = app === "happ" ? "wireguard" : "happ";
       const origins = {
         choose: ["devices", home], routing: ["choose", sample("choose")],
-        name: ["routing", sample(app + "-routing")], profile: ["name", sample(app + "-name")],
+        compare: ["routing", sample(otherApp + "-routing")], name: ["compare", sample(otherApp + "-compare")],
+        profile: ["name", sample(app + "-name")],
         settings: ["profile", sample(app)], catalog: ["settings", sample(app + "-settings")], account: ["catalog", null],
       };
       if (origins[step]) setStep(...origins[step]);
@@ -500,7 +505,7 @@
     back.addEventListener("click", goBack);
     next.addEventListener("click", () => {
       if (progress.step === "intro") setStep(location.pathname === home ? "devices" : "welcome");
-      else if (progress.step === "routing") setStep("name", sample(progress.app + "-name"));
+      else if (forwardLink) location.assign(forwardLink.href);
       else if (progress.step === "account") finish("complete");
       else if (progress.step === "catalog" && !mobile.matches) setStep("account");
       else {
@@ -517,7 +522,8 @@
         return;
       }
       if (event.key !== "Tab") return;
-      const controls = progress.step === "routing" ? "button:not(:disabled), details > summary" : "[data-tour-app], input[type=search]";
+      const viewingRoutes = routingSlot && !routingSlot.hidden;
+      const controls = viewingRoutes ? "button:not(:disabled), details > summary" : "[data-tour-app], input[type=search]";
       const items = [
         activeAction, ...observed?.querySelectorAll(controls) ?? [],
         document.querySelector("[data-example-exit]"), close, back, next,
@@ -526,8 +532,8 @@
       const index = items.indexOf(document.activeElement);
       const nextIndex = event.shiftKey ? (index <= 0 ? items.length - 1 : index - 1) : (index + 1) % items.length;
       event.preventDefault();
-      if (progress.step === "routing" && card.contains(items[nextIndex])) routingSlot?.scrollIntoView({block: "nearest"});
-      items[nextIndex].focus({preventScroll: progress.step !== "routing"});
+      if (viewingRoutes && card.contains(items[nextIndex])) routingSlot.scrollIntoView({block: "nearest"});
+      items[nextIndex].focus({preventScroll: !viewingRoutes});
     });
     window.addEventListener("scroll", schedulePosition, {capture: true, passive: true});
     window.addEventListener("resize", schedulePosition);

@@ -66,7 +66,8 @@ def pwa_offline():
 
 # Demonstration screens only render local examples. They never dispatch device actions.
 _TOUR_SCREENS = frozenset({
-    "choose", "happ-routing", "wireguard-routing", "happ-name", "wireguard-name", "happ", "wireguard",
+    "choose", "happ-routing", "wireguard-routing", "happ-compare", "wireguard-compare",
+    "happ-name", "wireguard-name", "happ", "wireguard",
     "happ-settings", "wireguard-settings", "catalog",
 })
 
