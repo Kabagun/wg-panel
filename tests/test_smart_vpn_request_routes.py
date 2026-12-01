@@ -3,6 +3,7 @@
 # ruff: noqa: F811
 import copy
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ from werkzeug.datastructures import MultiDict
 
 from wg_panel import app, core, family_dns, family_dns_requests, happ_shared_rules, security
 from wg_panel import family_dns_notifications as notices
+from wg_panel import smart_vpn_catalog
 from wg_panel.routes import happ_rules as pages
 from wg_panel.routes import telegram as callbacks
 
@@ -114,6 +116,41 @@ def test_member_catalog_groups_existing_rules_and_offers_manual_categories(runti
         'GitHub': (['Software and developer tools'], ['github.com']),
         'Other sites': ([], ['fakeopenai.com', 'notgithub.com']),
     }
+
+
+@pytest.mark.parametrize("view", [None, "results"])
+def test_every_named_catalog_service_loads_a_distinct_local_logo(runtime, view):
+    services = smart_vpn_catalog._SERVICES
+    expected = {service.title: f"/static/route-{service.mark}.svg" for service in services}
+    assert len(set(expected.values())) == len(services)
+    runtime.snapshot["rules"] = [
+        *(f"domain:{service.domains[0]}" for service in services),
+        "domain:unbranded.example.org",
+    ]
+    client = browser("member")
+    response = client.get("/happ/requests", query_string={"view": view} if view else {})
+    assert response.status_code == 200
+    page = DashboardHTML(response.get_data(as_text=True))
+    actual = {}
+    for row in page.with_class("smart-catalog-group"):
+        nodes = page.within(row)
+        name, = [node["text"] for node in nodes if node["tag"] == "strong"]
+        mark, = [node for node in nodes if node["attrs"].get("class") == "smart-catalog-mark"]
+        assert mark["attrs"]["aria-hidden"] == "true"
+        image, = page.within(mark)[:1]
+        if name == "Other sites":
+            assert image["tag"] == "svg"
+            continue
+        assert image["tag"] == "img" and image["attrs"]["alt"] == ""
+        actual[name] = image["attrs"]["src"]
+    assert actual == expected
+
+    for src in actual.values():
+        logo = client.get(src)
+        assert logo.status_code == 200 and logo.mimetype == "image/svg+xml"
+        svg = ET.fromstring(logo.data)
+        assert svg.tag == "{http://www.w3.org/2000/svg}svg"
+        assert svg.find(".//{http://www.w3.org/2000/svg}path") is not None
 
 
 @pytest.mark.parametrize('query,expected', [

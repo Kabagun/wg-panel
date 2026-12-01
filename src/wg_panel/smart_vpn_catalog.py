@@ -53,35 +53,35 @@ _DOMAIN_CATEGORIES = {
 class _Service:
     title: str
     domains: tuple[str, ...]
+    mark: str
     aliases: tuple[str, ...] = ()
-    mark: str | None = None
 
 
 # The map labels active rules. It never adds service or infrastructure domains to the VPN list.
 _SERVICES = (
     _Service("ChatGPT", ("chat.com", "chatgpt.com", "oaistatic.com", "oaistatsig.com",
-                         "oaiusercontent.com", "openai.com"), ("OpenAI", "Chat GPT"), "chatgpt"),
-    _Service("Claude", ("anthropic.com", "claude.ai"), ("Anthropic",), "claude"),
-    _Service("Spotify", _CATEGORY_DOMAINS["music"], ("Спотифай",), "spotify"),
+                         "oaiusercontent.com", "openai.com"), "chatgpt", ("OpenAI", "Chat GPT")),
+    _Service("Claude", ("anthropic.com", "claude.ai"), "claude", ("Anthropic",)),
+    _Service("Spotify", _CATEGORY_DOMAINS["music"], "spotify", ("Спотифай",)),
     _Service("GitHub Copilot", ("copilot-proxy.githubusercontent.com", "copilot.github.com",
-                               "copilot.microsoft.com", "githubcopilot.com"), ("Copilot",)),
+                               "copilot.microsoft.com", "githubcopilot.com"), "github-copilot", ("Copilot",)),
     _Service("Gemini", ("aistudio.google.com", "deepmind.google", "gemini.google.com",
-                        "generativelanguage.googleapis.com"), ("Google Gemini", "Google AI Studio")),
-    _Service("Grok", ("grok.com", "x.ai"), ("xAI",)),
-    _Service("X", ("pscp.tv", "t.co", "twimg.com", "twitter.com", "x.com"), ("Twitter", "Твиттер")),
-    _Service("Telegram", ("t.me", "telegram.org", "telegra.ph"), ("Telegraph", "Телеграм")),
+                        "generativelanguage.googleapis.com"), "gemini", ("Google Gemini", "Google AI Studio")),
+    _Service("Grok", ("grok.com", "x.ai"), "grok", ("xAI",)),
+    _Service("X", ("pscp.tv", "t.co", "twimg.com", "twitter.com", "x.com"), "x", ("Twitter", "Твиттер")),
+    _Service("Telegram", ("t.me", "telegram.org", "telegra.ph"), "telegram", ("Telegraph", "Телеграм")),
     _Service("YouTube", ("googlevideo.com", "youtu.be", "youtube.com", "youtube-nocookie.com",
-                         "ytimg.com"), ("Ютуб",)),
+                         "ytimg.com"), "youtube", ("Ютуб",)),
     _Service("JetBrains", ("intellij.net", "jb.gg", "jetbrains.com", "jetbrains.com.cn",
                            "jetbrains.dev", "jetbrains.net", "jetbrains.org", "jetbrains.ru",
-                           "jetbrains.space"), ("IntelliJ",)),
-    _Service("GitHub", ("github.com",)),
-    _Service("BBC", ("bbc.co.uk", "bbc.com", "bbci.co.uk")),
-    _Service("Cursor", ("cursor-cdn.com", "cursor.com", "cursor.sh", "cursorapi.com")),
-    _Service("Perplexity", ("perplexity.ai",)),
-    _Service("Discord", ("discord.com",)),
-    _Service("Instagram", ("instagram.com",), ("Инстаграм",)),
-    _Service("TikTok", ("tiktok.com",), ("ТикТок",)),
+                           "jetbrains.space"), "jetbrains", ("IntelliJ",)),
+    _Service("GitHub", ("github.com",), "github"),
+    _Service("BBC", ("bbc.co.uk", "bbc.com", "bbci.co.uk"), "bbc"),
+    _Service("Cursor", ("cursor-cdn.com", "cursor.com", "cursor.sh", "cursorapi.com"), "cursor"),
+    _Service("Perplexity", ("perplexity.ai",), "perplexity"),
+    _Service("Discord", ("discord.com",), "discord"),
+    _Service("Instagram", ("instagram.com",), "instagram", ("Инстаграм",)),
+    _Service("TikTok", ("tiktok.com",), "tiktok", ("ТикТок",)),
 )
 _DOMAIN_SERVICES = {
     domain: service for service in _SERVICES for domain in service.domains

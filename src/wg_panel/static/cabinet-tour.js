@@ -150,29 +150,33 @@
     }
 
     function visible(element) {
-      return element && element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible";
+      if (!element || element.hidden || getComputedStyle(element).visibility !== "visible") return false;
+      const bounds = element.getBoundingClientRect();
+      return bounds.width > 0 && bounds.height > 0;
     }
 
-    function anchor(name) {
-      return [...document.querySelectorAll(`[data-tour-anchor="${name}"]`)].find(visible);
+    function anchor(name, scope = document) {
+      return [...scope.querySelectorAll(`[data-tour-anchor="${name}"]`)].find(visible);
     }
 
     function findTarget(name) {
       if (name === "catalog-area") {
         return anchor(name) ?? document.querySelector(".smart-catalog-search") ?? document.querySelector("#main .page-heading");
       }
-      const target = anchor(name);
-      if (target) return target;
-      if (name === "home") return document.querySelector(".mobile-brand");
-      for (const fallback of document.querySelectorAll(`[data-tour-fallback="${name}"]`)) {
-        fallback.hidden = false;
-        if (visible(fallback)) {
-          shownFallbacks.push(fallback);
-          return fallback;
+      const dock = mobile.matches && document.querySelector(".mobile-dock");
+      for (const scope of dock ? [dock, document] : [document]) {
+        const target = anchor(name, scope);
+        if (target) return target;
+        for (const fallback of scope.querySelectorAll(`[data-tour-fallback="${name}"]`)) {
+          fallback.hidden = false;
+          if (visible(fallback)) {
+            shownFallbacks.push(fallback);
+            return fallback;
+          }
+          fallback.hidden = true;
         }
-        fallback.hidden = true;
       }
-      return null;
+      return name === "home" ? document.querySelector(".mobile-brand") : null;
     }
 
     function restorePage() {
@@ -219,7 +223,10 @@
       if (step === "welcome") return ["home", say("Обзор кабинета", "Cabinet guide"),
         say("Перейдите к устройствам, чтобы начать обзор.", "Open Devices to start the guide."), true];
       if (step === "devices") return ["add", say("Попробуйте на примере", "Try an example"),
-        say("Нажмите «Добавить устройство», чтобы открыть учебный пример.", "Select Add device to open a training example."), true];
+        mobile.matches
+          ? say("Устройства добавляют кнопкой «+» внизу. Попробуйте подключение на учебном устройстве.", "Use the + at the bottom to add a device. Try connecting a sample device.")
+          : say("Новые подключения начинаются с кнопки «Добавить устройство». Попробуйте на учебном устройстве.", "New connections start with Add device. Try it with a sample device."),
+        true, say("Открыть учебный пример", "Open sample device")];
       if (step === "choose") return ["app-choice", say("Сравним приложения", "Compare the apps"),
         say("«Далее» покажет сначала Happ, затем WireGuard. Можно начать с любой карточки.", "Next shows Happ, then WireGuard. You can also start with either card."),
         false, forwardLink.textContent.trim()];
@@ -550,6 +557,7 @@
     back.addEventListener("click", goBack);
     next.addEventListener("click", () => {
       if (progress.step === "intro") setStep(location.pathname === home ? "devices" : "welcome");
+      else if (progress.step === "devices") setStep("choose", sample("choose"));
       else if (forwardLink) location.assign(forwardLink.href);
       else if (progress.step === "account") finish("complete");
       else if (progress.step === "catalog" && !mobile.matches) setStep("account");
