@@ -8,9 +8,11 @@
     const graph = preview.querySelector("[data-route-lines]");
     const title = preview.querySelector("[data-route-title]");
     const modes = preview.querySelector("[data-route-modes]");
-    const buttons = Array.from(modes.querySelectorAll("button[data-route-mode]"));
+    const buttons = Array.from(preview.querySelectorAll("button[data-route-mode]"));
     const wireguardHint = preview.querySelector("[data-route-wireguard]");
     const caption = preview.querySelector("[data-route-caption]");
+    const idleTitle = title.textContent;
+    const idleCaption = caption.textContent;
     const vpnSwitch = preview.querySelector("[data-route-switch]");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const supportsMotion = typeof graph.pauseAnimations === "function"
@@ -36,7 +38,7 @@
     };
     let happMode = "smart";
     let vpnEnabled = true;
-    let activeRoute = routes.smart;
+    let activeRoute = routes.off;
 
     function updateMotion() {
       const playing = supportsMotion && !reducedMotion.matches;
@@ -80,20 +82,31 @@
 
     function updateRoute() {
       const client = form?.querySelector('input[name="client_app"]:checked')?.value ?? preview.dataset.exampleClient;
+      const happ = client === "happ";
       const wireguard = client === "wireguard";
+      const selected = happ || wireguard;
+      const connected = selected && vpnEnabled;
       const selectedMode = buttons.find((button) => button.dataset.routeMode === happMode);
-      activeRoute = vpnEnabled ? routes[wireguard ? "all" : happMode] : routes.off;
-      vpnSwitch.setAttribute("aria-checked", String(vpnEnabled));
-      preview.dataset.routeMode = wireguard ? "wireguard" : happMode;
-      title.textContent = wireguard ? preview.dataset.wireguardTitle : preview.dataset.happTitle;
-      modes.hidden = wireguard;
+      activeRoute = connected ? routes[wireguard ? "all" : happMode] : routes.off;
+      vpnSwitch.hidden = !selected;
+      vpnSwitch.setAttribute("aria-checked", String(connected));
+      destinations.vpn.hidden = !selected;
+      preview.dataset.routeMode = happ ? happMode : wireguard ? "wireguard" : "idle";
+      if (modes) modes.hidden = !happ;
       wireguardHint.hidden = !wireguard;
       for (const button of buttons) {
-        button.disabled = !vpnEnabled;
+        button.disabled = !connected;
         button.setAttribute("aria-pressed", String(button === selectedMode));
       }
-      const modeDescription = wireguard ? preview.dataset.wireguardDescription : selectedMode.dataset.routeDescription;
-      const description = vpnEnabled ? modeDescription : preview.dataset.offDescription;
+      let description = idleCaption;
+      if (selected) {
+        title.textContent = wireguard ? preview.dataset.wireguardTitle : preview.dataset.happTitle;
+        description = connected
+          ? (wireguard ? preview.dataset.wireguardDescription : selectedMode.dataset.routeDescription)
+          : preview.dataset.offDescription;
+      } else {
+        title.textContent = idleTitle;
+      }
       if (caption.textContent !== description) caption.textContent = description;
       drawRoutes();
       updateMotion();
@@ -111,9 +124,16 @@
       updateRoute();
     });
     form?.addEventListener("change", (event) => {
-      if (event.target.name === "client_app") updateRoute();
+      if (event.target.name === "client_app") {
+        vpnEnabled = true;
+        updateRoute();
+      }
     });
-    form?.addEventListener("reset", () => window.requestAnimationFrame(updateRoute));
+    form?.addEventListener("reset", () => window.requestAnimationFrame(() => {
+      vpnEnabled = true;
+      happMode = "smart";
+      updateRoute();
+    }));
     window.addEventListener("pageshow", updateRoute);
     reducedMotion.addEventListener("change", updateMotion);
     if (window.ResizeObserver) new ResizeObserver(drawRoutes).observe(viewport);

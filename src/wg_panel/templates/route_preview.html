@@ -2,11 +2,12 @@
 {% set happ_title = 'Как работают режимы Happ' if ru else 'How Happ modes work' %}
 <section class="route-preview" id="routing-preview" data-route-preview hidden aria-labelledby="routing-preview-title"
          {% if preview_client is defined %}data-example-client="{{ preview_client }}"{% endif %}
-         data-happ-title="{{ happ_title }}" data-wireguard-title="{{ tr('picker_wireguard_help_title') }}"
+         {% if can_choose_happ|default(true) %}data-happ-title="{{ happ_title }}"{% endif %}
+         data-wireguard-title="{{ tr('picker_wireguard_help_title') }}"
          data-off-description="{{ 'Все сайты открываются через вашу сеть без VPN.' if ru else 'All sites use your internet connection without a VPN.' }}"
          data-wireguard-description="{{ tr('picker_wireguard_detail') }}">
   <header class="route-preview-header">
-    <h2 id="routing-preview-title" data-route-title>{{ happ_title }}</h2>
+    <h2 id="routing-preview-title" data-route-title>{{ 'Интернет без VPN' if ru else 'Internet without VPN' }}</h2>
     <button class="route-preview-switch" type="button" data-route-switch role="switch" aria-checked="true"
             aria-label="{{ 'VPN в примере' if ru else 'VPN in the preview' }}" aria-controls="routing-map routing-caption">
       <span class="route-switch-label" aria-hidden="true">
@@ -16,6 +17,7 @@
       <span class="route-switch-track" aria-hidden="true"></span>
     </button>
   </header>
+  {% if can_choose_happ|default(true) %}
   <div class="route-preview-modes" role="group" data-route-modes
        aria-label="{{ 'Посмотреть режим Happ' if ru else 'Preview a Happ mode' }}">
     {% for mode, label, description in (
@@ -27,6 +29,7 @@
             aria-pressed="{{ 'true' if mode == 'smart' else 'false' }}" aria-controls="routing-caption">{{ tr(label) }}</button>
     {% endfor %}
   </div>
+  {% endif %}
   <p class="route-preview-wireguard" data-route-wireguard hidden>
     {{ 'Один режим для всех сайтов' if ru else 'One mode for all sites' }}
   </p>
@@ -43,7 +46,7 @@
           <div class="route-preview-mark">{{ icon('grid', 19) }}<span>{{ 'Сайты' if ru else 'Sites' }}</span></div>
           {% endfor %}
         </div>
-        <span class="route-preview-hint">{{ 'Из умного списка' if ru else 'On the smart list' }}</span>
+        {% if route_services %}<span class="route-preview-hint">{{ 'Из умного списка' if ru else 'On the smart list' }}</span>{% endif %}
       </div>
       <div class="route-preview-source" data-route-source="regional">
         <div class="route-preview-marks">
@@ -56,7 +59,7 @@
             <span>{{ 'Россия' if ru else 'Russia' }}</span>
           </div>
         </div>
-        <span class="route-preview-hint">{{ 'IP в РБ/РФ вне списка' if ru else 'Local IPs outside the list' }}</span>
+        {% if can_choose_happ|default(true) %}<span class="route-preview-hint">{{ 'IP в РБ/РФ вне списка' if ru else 'Local IPs outside the list' }}</span>{% endif %}
       </div>
       <div class="route-preview-source" data-route-source="other">
         <div class="route-preview-marks">
@@ -93,7 +96,8 @@
       </div>
     </div>
   </div>
-  <p class="route-preview-caption" id="routing-caption" data-route-caption role="status" aria-atomic="true">{{ tr('device_route_smart') }}</p>
+  <p class="route-preview-caption" id="routing-caption" data-route-caption role="status" aria-atomic="true">{{ 'Все сайты открываются напрямую. Выберите приложение выше, чтобы посмотреть, что изменится.' if ru else 'All sites connect directly. Choose an app above to see what changes.' }}</p>
+  {% if can_choose_happ|default(true) %}
   <aside class="route-preview-hotspot">
     {{ icon('laptop', 20) }}
     <div>
@@ -106,4 +110,5 @@
       </details>
     </div>
   </aside>
+  {% endif %}
 </section>

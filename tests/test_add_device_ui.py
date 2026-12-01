@@ -123,11 +123,12 @@ def test_first_step_shows_only_available_accessible_choices_and_creates_nothing(
         detail, = [node for node in page.within(fieldset)
                    if node["attrs"].get("id") == attrs["aria-controls"]]
         assert detail["tag"] == "section"
-        if available:
-            assert attrs["aria-controls"] == "routing-preview"
-            assert page.nodes.index(detail) < page.nodes.index(page.with_class("vpn-picker-submit")[0])
-        else:
-            assert t("picker_wireguard_detail", lang) in detail["text"]
+        assert attrs["aria-controls"] == "routing-preview"
+        assert page.nodes.index(detail) < page.nodes.index(page.with_class("vpn-picker-submit")[0])
+        assert detail["attrs"]["data-wireguard-description"] == t("picker_wireguard_detail", lang)
+        assert "data-example-client" not in detail["attrs"]
+        title, = [node for node in page.within(detail) if "data-route-title" in node["attrs"]]
+        assert title["text"] == ("Интернет без VPN" if lang == "ru" else "Internet without VPN")
         assert detail["ancestors"][-1] is fieldset
         assert page.nodes.index(detail) > page.nodes.index(label)
         assert t(f"picker_{method}_detail", lang) not in label["text"]

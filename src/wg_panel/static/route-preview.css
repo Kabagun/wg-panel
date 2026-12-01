@@ -325,6 +325,14 @@
   color: var(--route-direct);
 }
 
+.route-preview[data-route-mode="idle"] [data-route-destination="direct"] {
+  top: 50%;
+}
+
+.route-preview[data-route-mode="idle"] :is(.route-preview-hotspot, .route-preview-hint) {
+  display: none;
+}
+
 .route-preview-destination:not([data-route-active]) {
   border-color: #52668d;
   background: #202c47;

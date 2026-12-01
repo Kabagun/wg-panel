@@ -3,15 +3,15 @@
 {% from 'happ_modes.html' import modes_guide with context %}
 {% block page_assets %}
   <link rel="stylesheet" href="{{ url_for('static', filename='connection-choice.css') }}">
-  {% if happ_available|default(false) and not selected_client %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='happ-mode-guide.css') }}">
+  {% if not selected_client %}
+  {% if happ_available|default(false) %}<link rel="stylesheet" href="{{ url_for('static', filename='happ-mode-guide.css') }}">{% endif %}
   {% include 'route_preview_assets.html' %}
   {% endif %}
 {% endblock %}
-{% macro choice_input(client, details) %}
+{% macro choice_input(client) %}
 <input class="vpn-picker-radio sr-only" id="vpn-picker-{{ client }}" name="client_app" type="radio"
        value="{{ client }}" aria-labelledby="vpn-client-{{ client }} vpn-outcome-{{ client }}"
-       aria-controls="{{ details }}" required>
+       aria-controls="routing-preview" required>
 {% endmacro %}
 {% macro choice(client) %}
 <label class="vpn-picker-card" for="vpn-picker-{{ client }}">
@@ -31,13 +31,13 @@
   <form method="get" action="{{ url_for('add_device') }}" class="vpn-picker" autocomplete="off">
     <fieldset class="vpn-picker-options">
       <legend class="sr-only">{{ tr('happ_client_choice') }}</legend>
-      {% if can_choose_happ %}{{ choice_input('happ', 'routing-preview') }}{% endif %}
-      {{ choice_input('wireguard', 'routing-preview' if can_choose_happ else 'wireguard-create-help') }}
+      {% if can_choose_happ %}{{ choice_input('happ') }}{% endif %}
+      {{ choice_input('wireguard') }}
       <div class="vpn-picker-cards{{ ' vpn-picker-pair' if can_choose_happ else '' }}">
         {% if can_choose_happ %}{{ choice('happ') }}{% endif %}
         {{ choice('wireguard') }}
       </div>
-      {% if can_choose_happ %}{% include "route_preview.html" %}{% endif %}
+      {% include "route_preview.html" %}
       <div class="vpn-picker-actions">
         <button class="button primary vpn-picker-placeholder" type="button" disabled>
           {{ tr('vpn_picker_continue') }}{{ icon('arrow', 18) }}
@@ -50,17 +50,16 @@
           {{ icon('arrow', 18) }}
         </button>
       </div>
-      {% if can_choose_happ %}
       <noscript>
+      {% if can_choose_happ %}
       {{ modes_guide('happ-create-modes', title='picker_happ_help_title', transport_hint='picker_happ_detail') }}
-      </noscript>
-      {% endif %}
-      {% if not can_choose_happ %}
+      {% else %}
       <section class="panel vpn-wireguard-help" id="wireguard-create-help" aria-labelledby="wireguard-create-title">
         <h2 id="wireguard-create-title">{{ tr('picker_wireguard_help_title') }}</h2>
         <p>{{ tr('picker_wireguard_detail') }} {{ tr('picker_wireguard_setup') }}</p>
       </section>
       {% endif %}
+      </noscript>
     </fieldset>
     {% if family_protection_enabled|default(false) and account_locked %}<p class="field-help vpn-picker-policy">{{ tr('device_dns_family') }}</p>{% endif %}
   </form>
