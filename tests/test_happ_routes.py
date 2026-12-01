@@ -395,7 +395,7 @@ def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch)
     profiles = enabled.get_json()
     assert [profile['remarks'] for profile in profiles] == [
         '🇫🇮 🧠 Умный VPN · ' + variant for variant in (
-            'Системный DNS', 'DNS Xray', 'Как в Quattro', 'Без QUIC', 'WireGuard',
+            'Системный DNS', 'DNS Xray', 'Как в Quattro', 'Системный DNS · без QUIC', 'WireGuard',
         )
     ]
     system, xray, reference, without_quic, wireguard_profile = profiles

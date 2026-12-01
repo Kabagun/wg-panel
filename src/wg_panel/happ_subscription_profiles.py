@@ -124,7 +124,7 @@ def _smart_test_profiles(device, source, rules):
         (system, "Системный DNS", "VLESS · DNS через систему"),
         (xray, "DNS Xray", "VLESS · встроенный DNS"),
         (reference, "Как в Quattro", "DNS и маршрутизация Quattro"),
-        (without_quic, "Без QUIC", "VLESS · системный DNS"),
+        (without_quic, "Системный DNS · без QUIC", "VLESS · системный DNS"),
         (wireguard, "WireGuard", "WireGuard · системный DNS"),
     )
     for profile, name, description in variants:
