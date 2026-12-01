@@ -256,7 +256,7 @@ def test_tour_examples_are_read_only_and_work_at_quota(runtime):
     core.mutate_users(lambda u: u["alice"].update(max_devices=0, paused=True))
     client = browser()
     before = traffic.load_device_meta()
-    for screen in ("choose", "happ-name", "wireguard-name", "happ", "wireguard",
+    for screen in ("choose", "happ-routing", "wireguard-routing", "happ-name", "wireguard-name", "happ", "wireguard",
                    "happ-settings", "wireguard-settings", "catalog"):
         page = client.get("/tour/example", query_string={"screen": screen})
         assert page.status_code == 200
@@ -266,6 +266,18 @@ def test_tour_examples_are_read_only_and_work_at_quota(runtime):
         assert not actions
         assert not any(n["attrs"].get("href", "").startswith(("happ://", "/device/", "/happ/sub/"))
                        for n in doc.within(main))
+        if screen == "choose":
+            choices = {n["attrs"]["data-tour-app"]: n["attrs"]["href"] for n in doc.within(main)
+                       if "data-tour-app" in n["attrs"]}
+            assert choices == {app: f"/tour/example?screen={app}-routing" for app in ("happ", "wireguard")}
+        if screen.endswith("-routing"):
+            attrs = [n["attrs"] for n in doc.within(main)]
+            kind = screen.removesuffix("-routing")
+            assert any(a.get("data-example-client") == kind for a in attrs)
+            assert any("data-route-switch" in a for a in attrs)
+            assert {a["data-route-mode"] for a in attrs if "data-route-mode" in a} == {"smart", "all", "region"}
+            assert any(a.get("href") == f"/tour/example?screen={kind}-name" for a in attrs)
+            assert any(a.get("src") == "/static/happ-hotspot-profiles.png" for a in attrs)
     assert client.get("/tour/example?screen=invalid").status_code == 404
     assert client.post("/tour/example", data={"csrf_token": "synthetic-csrf"}).status_code == 405
     assert traffic.load_device_meta() == before and not runtime.calls

@@ -9,7 +9,7 @@
     const home = dialog.dataset.tourHome;
     const examplePath = dialog.dataset.tourExample;
     const storageKey = `kabagun:vpn-tour:1:${dialog.dataset.tourAccount}:${dialog.dataset.tourSession}`;
-    const steps = ["devices", "choose", "name", "profile", "settings", "catalog", "account"];
+    const steps = ["devices", "choose", "routing", "name", "profile", "settings", "catalog", "account"];
     const catalogPaths = ["/happ/requests", "/admin/happ-rules"];
     const close = dialog.querySelector("[data-tour-close]");
     const back = dialog.querySelector("[data-tour-back]");
@@ -21,6 +21,7 @@
     const ring = dialog.querySelector("[data-tour-ring]");
     const pointer = dialog.querySelector("[data-tour-pointer]");
     const card = dialog.querySelector("[data-tour-card]");
+    const routingSlot = document.querySelector("[data-tour-routing-slot]");
     const mobile = window.matchMedia("(max-width: 760px)");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const body = document.body;
@@ -214,7 +215,11 @@
       if (step === "devices") return ["add", say("Попробуйте на примере", "Try an example"),
         say("Нажмите «Добавить устройство», чтобы открыть учебный пример.", "Select Add device to open a training example."), true];
       if (step === "choose") return ["app-choice", say("Выбор приложения", "App choice"),
-        say("Выберите Happ или WireGuard.", "Choose Happ or WireGuard.")];
+        say("Выберите приложение, чтобы посмотреть, куда оно направляет трафик.", "Choose an app to see how it routes traffic.")];
+      if (step === "routing") return ["routing-demo", say("Как работает " + kind, "How " + kind + " works"),
+        app === "happ" ? say("Переключайте режимы и тумблер VPN. Линии показывают, как откроется каждый сайт.", "Try the modes and the VPN switch. Follow the lines to see how each site connects.")
+          : say("Попробуйте выключить и включить VPN. Посмотрите, куда идут линии от сайтов.", "Turn VPN off and on and follow the lines from the sites."),
+        false, say("К названию устройства", "Continue to device name")];
       if (step === "name") return ["sample-open", say("Имя устройства", "Device name"),
         say("Имя уже заполнено. Нажмите «Посмотреть профиль».", "The example has a name. Select View profile."), true];
       if (step === "profile") return revealed
@@ -237,24 +242,35 @@
       frame = 0;
       if (!dialog.open) return;
       const viewport = dialog.getBoundingClientRect();
-      const rect = observed?.getBoundingClientRect();
       const edge = 12;
       const gap = 13;
       const clip = (value, min, max) => Math.max(min, Math.min(value, max));
       card.style.maxHeight = "";
+      const slot = routingSlot && !routingSlot.hidden ? routingSlot : null;
+      card.style.width = slot ? Math.min(slot.clientWidth, 350) + "px" : "";
       const width = card.offsetWidth;
       const height = card.offsetHeight;
+      if (slot) slot.style.height = height + "px";
+      const rect = observed?.getBoundingClientRect();
       let x = (viewport.width - width) / 2;
       let y = (viewport.height - height) / 2;
       let arrow = null;
       const targetVisible = rect && rect.right > 0 && rect.bottom > 0
         && rect.left < viewport.width && rect.top < viewport.height;
+      ring.hidden = !targetVisible;
       if (targetVisible) {
         const left = clip(rect.left - 4, 2, viewport.width - 2);
         const right = clip(rect.right + 4, 2, viewport.width - 2);
         const top = clip(rect.top - 4, 2, viewport.height - 2);
         const bottom = clip(rect.bottom + 4, 2, viewport.height - 2);
         Object.assign(ring.style, {left: left + "px", top: top + "px", width: right - left + "px", height: bottom - top + "px"});
+      }
+      if (slot) {
+        const bounds = slot.getBoundingClientRect();
+        x = bounds.left - viewport.left;
+        y = bounds.top - viewport.top;
+      } else if (targetVisible) {
+        const {left, right, top, bottom} = ring.getBoundingClientRect();
         const centerX = (left + right) / 2;
         const centerY = (top + bottom) / 2;
         x = clip(centerX - width / 2, edge, viewport.width - width - edge);
@@ -273,7 +289,6 @@
           arrow = [useRight ? x : x + width, clip(centerY, y + 12, y + height - 12), useRight ? -45 : 135];
         }
       }
-      ring.hidden = !targetVisible;
       dialog.classList.toggle("is-unanchored", !targetVisible);
       card.style.left = x + "px";
       card.style.top = y + "px";
@@ -299,6 +314,8 @@
 
     function showStep(focus = true) {
       restorePage();
+      if (routingSlot) routingSlot.hidden = progress.step !== "routing";
+      dialog.classList.toggle("is-routing", progress.step === "routing");
       const [name, text, help, isAction, nextLabel] = stepContent();
       const target = name ? findTarget(name) : null;
       const region = name === "profile-action" ? target?.closest("details") : target;
@@ -326,7 +343,7 @@
       const alreadyOpen = dialog.open;
       if (!alreadyOpen) dialog.show();
       observe(region);
-      if (target) {
+      if (target && progress.step !== "routing") {
         const rect = target.getBoundingClientRect();
         if (rect.top < 16 || rect.bottom > innerHeight - 16) {
           target.scrollIntoView({block: "center", behavior: reducedMotion.matches ? "instant" : "smooth"});
@@ -365,7 +382,8 @@
       else if (saved.step === "welcome" && startRoute() === saved.origin && location.pathname !== home) step = "welcome";
       else if (catalog) step = saved.step === "account" ? "account" : "catalog";
       else if (screen) {
-        step = screen === "choose" ? "choose" : screen.endsWith("-name") ? "name" : screen.endsWith("-settings") ? "settings" : "profile";
+        const section = screen.split("-")[1];
+        step = screen === "choose" ? "choose" : section ?? "profile";
         if (screen !== "choose") saved.app = screen.startsWith("wireguard") ? "wireguard" : "happ";
       } else if (location.pathname === home) step = "devices";
       else if (startRoute() === saved.origin || saved.step === "welcome") step = "welcome";
@@ -431,7 +449,8 @@
         return;
       }
       const origins = {
-        choose: ["devices", home], name: ["choose", sample("choose")], profile: ["name", sample(app + "-name")],
+        choose: ["devices", home], routing: ["choose", sample("choose")],
+        name: ["routing", sample(app + "-routing")], profile: ["name", sample(app + "-name")],
         settings: ["profile", sample(app)], catalog: ["settings", sample(app + "-settings")], account: ["catalog", null],
       };
       if (origins[step]) setStep(...origins[step]);
@@ -458,7 +477,7 @@
         const app = event.target.closest("[data-tour-app]")?.dataset.tourApp;
         if (app === "happ" || app === "wireguard") {
           progress.app = app;
-          progress.step = "name";
+          progress.step = "routing";
           save();
         }
         return;
@@ -481,6 +500,7 @@
     back.addEventListener("click", goBack);
     next.addEventListener("click", () => {
       if (progress.step === "intro") setStep(location.pathname === home ? "devices" : "welcome");
+      else if (progress.step === "routing") setStep("name", sample(progress.app + "-name"));
       else if (progress.step === "account") finish("complete");
       else if (progress.step === "catalog" && !mobile.matches) setStep("account");
       else {
@@ -497,15 +517,17 @@
         return;
       }
       if (event.key !== "Tab") return;
+      const controls = progress.step === "routing" ? "button:not(:disabled), details > summary" : "[data-tour-app], input[type=search]";
       const items = [
-        activeAction, ...observed?.querySelectorAll("[data-tour-app], input[type=search]") ?? [],
+        activeAction, ...observed?.querySelectorAll(controls) ?? [],
         document.querySelector("[data-example-exit]"), close, back, next,
       ].filter(visible);
       if (!items.length) return;
       const index = items.indexOf(document.activeElement);
       const nextIndex = event.shiftKey ? (index <= 0 ? items.length - 1 : index - 1) : (index + 1) % items.length;
       event.preventDefault();
-      items[nextIndex].focus({preventScroll: true});
+      if (progress.step === "routing" && card.contains(items[nextIndex])) routingSlot?.scrollIntoView({block: "nearest"});
+      items[nextIndex].focus({preventScroll: progress.step !== "routing"});
     });
     window.addEventListener("scroll", schedulePosition, {capture: true, passive: true});
     window.addEventListener("resize", schedulePosition);

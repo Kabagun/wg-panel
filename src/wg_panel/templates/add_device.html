@@ -5,8 +5,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='connection-choice.css') }}">
   {% if happ_available|default(false) and not selected_client %}
   <link rel="stylesheet" href="{{ url_for('static', filename='happ-mode-guide.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='route-preview.css', v='switch-1') }}">
-  <script defer src="{{ url_for('static', filename='route-preview.js', v='switch-1') }}"></script>
+  {% include 'route_preview_assets.html' %}
   {% endif %}
 {% endblock %}
 {% macro choice_input(client, details) %}

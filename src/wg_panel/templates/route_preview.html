@@ -1,6 +1,7 @@
 {% set ru = lang == 'ru' %}
 {% set happ_title = 'Как работают режимы Happ' if ru else 'How Happ modes work' %}
 <section class="route-preview" id="routing-preview" data-route-preview hidden aria-labelledby="routing-preview-title"
+         {% if preview_client is defined %}data-example-client="{{ preview_client }}"{% endif %}
          data-happ-title="{{ happ_title }}" data-wireguard-title="{{ tr('picker_wireguard_help_title') }}"
          data-off-description="{{ 'Все сайты открываются напрямую.' if ru else 'All sites connect directly.' }}"
          data-wireguard-description="{{ tr('picker_wireguard_detail') }}">
@@ -91,4 +92,16 @@
     </div>
   </div>
   <p class="route-preview-caption" id="routing-caption" data-route-caption role="status" aria-atomic="true">{{ tr('device_route_smart') }}</p>
+  <aside class="route-preview-hotspot">
+    {{ icon('laptop', 20) }}
+    <div>
+      <strong>{{ 'Раздаёте интернет с телефона?' if ru else 'Using your phone’s hotspot?' }}</strong>
+      <p>{{ 'На компьютере, который получает интернет от телефона, выберите профиль WireGuard. В Happ у него в названии есть «· WireGuard».' if ru else 'On the computer using your phone’s hotspot, choose a WireGuard profile. In Happ, look for “· WireGuard” in its name.' }}</p>
+      <details>
+        <summary>{{ 'Где найти WireGuard в Happ' if ru else 'Where to find WireGuard in Happ' }}</summary>
+        <img src="{{ url_for('static', filename='happ-hotspot-profiles.png') }}" width="830" height="574" loading="lazy"
+             alt="{{ 'Список профилей Happ. Выделен «Умный VPN · WireGuard (ПК на раздаче)».' if ru else 'Happ profile list with Smart VPN · WireGuard for a computer on a hotspot selected.' }}">
+      </details>
+    </div>
+  </aside>
 </section>

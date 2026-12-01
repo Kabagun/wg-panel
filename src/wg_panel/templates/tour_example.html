@@ -4,8 +4,12 @@
 {% set happ = client == 'happ' %}
 {% set app = 'Happ' if happ else 'WireGuard' %}
 {% set sample_name = 'my-phone' %}
+{% set routing = screen.endswith('-routing') %}
+{% block page_assets %}
+  {% if routing %}{% include 'route_preview_assets.html' %}{% endif %}
+{% endblock %}
 {% block content %}
-<section class="cabinet-example" data-example-workspace data-example-screen="{{ screen }}">
+<section class="cabinet-example{% if routing %} cabinet-example-routing{% endif %}" data-example-workspace data-example-screen="{{ screen }}">
   <div class="cabinet-example-bar">
     <span class="count-badge">{{ 'Учебный пример' if ru else 'Training example' }}</span>
     <a class="back-link" href="{{ url_for('dashboard') }}" data-example-exit>
@@ -17,13 +21,26 @@
   <header class="page-heading"><h1>{{ 'Выберите приложение' if ru else 'Choose an app' }}</h1></header>
   <nav class="cabinet-example-apps" data-tour-anchor="app-choice" aria-label="{{ tr('happ_client_choice') }}">
     {% for kind, name, glyph in (('happ', 'Happ', 'globe'), ('wireguard', 'WireGuard', 'shield')) %}
-    <a class="cabinet-example-app" href="{{ url_for('tour_example', screen=kind ~ '-name') }}" data-tour-app="{{ kind }}">
+    <a class="cabinet-example-app" href="{{ url_for('tour_example', screen=kind ~ '-routing') }}" data-tour-app="{{ kind }}">
       <span class="device-icon">{{ icon(glyph, 22) }}</span>
       <span><strong>{{ name }}</strong><small>{{ tr('picker_' ~ kind ~ '_outcome') }}</small></span>
       {{ icon('chevron', 17) }}
     </a>
     {% endfor %}
   </nav>
+  {% elif routing %}
+  <div class="tour-routing-layout">
+    <div data-tour-routing-slot hidden></div>
+    <div data-tour-anchor="routing-demo">
+      {% set preview_client = client %}
+      {% set route_services = [('claude', 'Claude'), ('chatgpt', 'ChatGPT'), ('spotify', 'Spotify')] %}
+      {% include 'route_preview.html' %}
+      <noscript><p>{{ tr('picker_' ~ client ~ '_detail') }} {{ tr('device_hotspot_hint') }}</p></noscript>
+    </div>
+  </div>
+  <a class="button primary tour-routing-continue" href="{{ url_for('tour_example', screen=client ~ '-name') }}">
+    {{ 'К названию устройства' if ru else 'Continue to device name' }}{{ icon('arrow', 17) }}
+  </a>
   {% elif screen.endswith('-name') %}
   <header class="page-heading"><h1>{{ tr('ui_device_name') }}</h1></header>
   <section class="panel cabinet-example-name" data-tour-anchor="sample-name-area" aria-label="{{ app }}">

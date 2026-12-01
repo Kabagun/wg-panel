@@ -161,6 +161,25 @@
   margin-inline: auto;
 }
 
+.cabinet-example-routing { max-width: 1080px; }
+.tour-routing-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.tour-routing-layout .route-preview { margin-block-start: 0; }
+.tour-routing-continue { margin-block-start: 16px; }
+html[data-cabinet-tour-state="active"] .tour-routing-continue { display: none; }
+.cabinet-tour.is-routing.is-unanchored { background: transparent; }
+@media (min-width: 1200px) {
+  .tour-routing-layout:has(> [data-tour-routing-slot]:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) clamp(220px, 26%, 310px);
+  }
+  [data-tour-routing-slot] { grid-area: 1 / 2; }
+  [data-tour-anchor="routing-demo"] { grid-area: 1 / 1; }
+}
+
 .cabinet-example-bar {
   display: flex;
   flex-wrap: wrap;

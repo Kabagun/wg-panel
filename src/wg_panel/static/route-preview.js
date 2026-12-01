@@ -3,7 +3,7 @@
 {
   const preview = document.querySelector("[data-route-preview]");
   const form = preview?.closest("form");
-  if (preview && form) {
+  if (preview) {
     const graph = preview.querySelector("[data-route-lines]");
     const title = preview.querySelector("[data-route-title]");
     const modes = preview.querySelector("[data-route-modes]");
@@ -72,7 +72,8 @@
     }
 
     function updateRoute() {
-      const wireguard = form.querySelector('input[name="client_app"]:checked')?.value === "wireguard";
+      const client = form?.querySelector('input[name="client_app"]:checked')?.value ?? preview.dataset.exampleClient;
+      const wireguard = client === "wireguard";
       const selectedMode = buttons.find((button) => button.dataset.routeMode === happMode);
       activeRoute = vpnEnabled ? routes[wireguard ? "all" : happMode] : routes.off;
       vpnSwitch.setAttribute("aria-checked", String(vpnEnabled));
@@ -103,10 +104,10 @@
       vpnEnabled = !vpnEnabled;
       updateRoute();
     });
-    form.addEventListener("change", (event) => {
+    form?.addEventListener("change", (event) => {
       if (event.target.name === "client_app") updateRoute();
     });
-    form.addEventListener("reset", () => window.requestAnimationFrame(updateRoute));
+    form?.addEventListener("reset", () => window.requestAnimationFrame(updateRoute));
     window.addEventListener("pageshow", updateRoute);
     reducedMotion.addEventListener("change", updateMotion);
     if (window.ResizeObserver) new ResizeObserver(drawRoutes).observe(graph);
