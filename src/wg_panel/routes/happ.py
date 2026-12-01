@@ -137,7 +137,7 @@ def _response(device, mode, rules):
     from ..happ_geosite_pilot import append_profile, apply_routing_header
     from ..happ_subscription_info import subscription_title
     from ..happ_subscription_profiles import (
-        standard_profiles, system_dns_routing_header, xray_dns_trial_enabled,
+        default_routing_header, standard_profiles, xray_dns_trial_enabled,
     )
     comparison = export_bundle(device) if mode == 'bundle' else None
     config = (comparison['configs'] if comparison else
@@ -153,7 +153,7 @@ def _response(device, mode, rules):
         if pairs is not None:
             config = pairs
             if not device['safe_internet'] and not xray_trial:
-                routing = system_dns_routing_header(routing)
+                routing = default_routing_header(routing)
     response = Response(json.dumps(config, ensure_ascii=False, indent=2),
                         content_type='application/json; charset=utf-8')
     response.headers.set('Content-Disposition', 'attachment',

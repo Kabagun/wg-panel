@@ -17,6 +17,7 @@ _LABELS = {
     "all": ("🇫🇮 🌐 Весь интернет", "Весь интернет через VPN"),
 }
 _ROUTING_PREFIX = "happ://routing/onadd/"
+DEFAULT_ROUTING_STRATEGY = "IPIfNonMatch"
 XRAY_DNS_TRIAL = "happ_xray_dns_trial"
 
 
@@ -56,16 +57,39 @@ def _keep_client_resolved_routes(profile):
             sniffing["routeOnly"] = True
 
 
-def _use_system_dns(profile):
-    # Happ assigns the OS resolver via the shared routing header. Forward its
-    # DNS packets through the selected protocol, without Xray DNS interception.
+def _replace_dns(profile, dns):
+    """Remove forced DNS interception while retaining explicit resolver IP rules."""
     dns_tag = profile.pop("dns")["tag"]
     rules = profile["routing"]["rules"]
     rules[:] = [rule for rule in rules if rule.get("inboundTag") != [dns_tag]]
-    for rule in rules:
-        if rule["outboundTag"] == "dns-out":
-            rule["outboundTag"] = "vpn"
+    if dns is None:
+        # The system DNS variants forward plain DNS through the chosen tunnel.
+        for rule in rules:
+            if rule["outboundTag"] == "dns-out":
+                rule["outboundTag"] = "vpn"
+    else:
+        profile["dns"] = dns
+        rules[:] = [rule for rule in rules if rule["outboundTag"] != "dns-out"]
     profile["outbounds"][:] = [out for out in profile["outbounds"] if out["tag"] != "dns-out"]
+
+
+def _apply_default_network_settings(profile):
+    _replace_dns(profile, {"servers": ["8.8.8.8", "1.1.1.1"], "queryStrategy": "UseIP"})
+    routing = profile["routing"]
+    routing["domainStrategy"] = DEFAULT_ROUTING_STRATEGY
+    rules = routing["rules"]
+    catch_all = rules.pop()
+    if (set(catch_all) != {"type", "network", "outboundTag"}
+            or catch_all["network"] != "tcp,udp"):
+        raise ValueError("Invalid default Happ routing rule")
+    # A catch-all rule prevents IPIfNonMatch from reaching the IP matching pass.
+    # Xray's first outbound supplies the same fallback without that catch-all.
+    outbounds = profile["outbounds"]
+    outbounds.sort(key=lambda outbound: outbound["tag"] != catch_all["outboundTag"])
+    direct = next(outbound for outbound in outbounds if outbound["tag"] == "direct")
+    direct["settings"]["domainStrategy"] = "UseIPv4"
+    direct["streamSettings"]["sockopt"].pop("domainStrategy")
+    rules.insert(0, {"type": "field", "protocol": ["quic"], "outboundTag": "block"})
 
 
 def standard_profiles(device, configs, rules, *, xray_dns_trial=False):
@@ -85,11 +109,14 @@ def standard_profiles(device, configs, rules, *, xray_dns_trial=False):
             vless = deepcopy(sources[mode])
             if not device["safe_internet"]:
                 _keep_client_resolved_routes(vless)
-                if mode == "custom" and xray_dns_trial:
-                    trial_profile = deepcopy(vless)
-                    trial_profile["remarks"] = "🧪 Умный VPN · DNS Xray"
-                    trial_profile.setdefault("meta", {})["serverDescription"] = "Тест встроенного DNS"
-                _use_system_dns(vless)
+                if xray_dns_trial:
+                    if mode == "custom":
+                        trial_profile = deepcopy(vless)
+                        trial_profile["remarks"] = "🧪 Умный VPN · DNS Xray"
+                        trial_profile.setdefault("meta", {})["serverDescription"] = "Тест встроенного DNS"
+                    _replace_dns(vless, None)
+                else:
+                    _apply_default_network_settings(vless)
             wireguard = deepcopy(vless)
             wg_config = happ_pilot.exported_config(device, mode, rules, "wireguard")
             wg_outbound = _vpn_outbound(wg_config)
@@ -108,8 +135,8 @@ def standard_profiles(device, configs, rules, *, xray_dns_trial=False):
     return profiles
 
 
-def system_dns_routing_header(link):
+def default_routing_header(link):
     routing = json.loads(base64.b64decode(link.removeprefix(_ROUTING_PREFIX), validate=True))
-    routing["DomainStrategy"] = "AsIs"
+    routing["DomainStrategy"] = DEFAULT_ROUTING_STRATEGY
     payload = json.dumps(routing, ensure_ascii=False, separators=(",", ":")).encode()
     return _ROUTING_PREFIX + base64.b64encode(payload).decode("ascii")

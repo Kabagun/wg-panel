@@ -316,7 +316,7 @@ def test_bundle_contains_three_distinct_transport_identities_and_shared_dns(runt
     assert browser().get(f'/device/{PILOT}/happ/bundle/download').get_json() == bundle
 
 
-def test_vless_bundle_pairs_wireguard_and_forwards_os_dns(runtime, monkeypatch):
+def test_vless_bundle_pairs_wireguard_with_default_network_settings(runtime, monkeypatch):
     from wg_panel import happ_runtime
     from test_happ_transports import VLESS
 
@@ -334,18 +334,22 @@ def test_vless_bundle_pairs_wireguard_and_forwards_os_dns(runtime, monkeypatch):
         '🇫🇮 🏡 РБ/РФ напрямую', '🇫🇮 🏡 РБ/РФ напрямую · ПК при раздаче',
         '🇫🇮 🌐 Весь интернет', '🇫🇮 🌐 Весь интернет · ПК при раздаче',
     ]
-    assert [profile['outbounds'][0]['protocol'] for profile in bundle] == [
-        'vless', 'wireguard'] * 3
-    assert len({profile['outbounds'][0]['settings']['secretKey'] for profile in bundle[1::2]}) == 3
-    assert [item['routing']['rules'][-1]['outboundTag'] for item in bundle] == [
+    protocols = [next(o for o in p['outbounds'] if o['tag'] == 'vpn') for p in bundle]
+    assert [out['protocol'] for out in protocols] == ['vless', 'wireguard'] * 3
+    assert len({out['settings']['secretKey'] for out in protocols[1::2]}) == 3
+    assert [p['outbounds'][0]['tag'] for p in bundle] == [
         'direct', 'direct', 'vpn', 'vpn', 'vpn', 'vpn']
     for profile in bundle:
-        assert 'dns' not in profile
+        assert profile['dns'] == {'servers': ['8.8.8.8', '1.1.1.1'], 'queryStrategy': 'UseIP'}
         assert all(outbound['tag'] != 'dns-out' for outbound in profile['outbounds'])
-        assert profile['routing']['domainStrategy'] == 'AsIs'
-        assert profile['routing']['rules'][0] == {
-            'type': 'field', 'outboundTag': 'vpn', 'port': '53', 'network': 'tcp,udp'}
+        assert profile['routing']['domainStrategy'] == 'IPIfNonMatch'
+        rules = profile['routing']['rules']
+        assert rules[0] == {'type': 'field', 'outboundTag': 'block', 'protocol': ['quic']}
+        assert all(rule.get('port') != '53' and rule.get('network') != 'tcp,udp' for rule in rules)
         assert all(inbound['sniffing']['routeOnly'] for inbound in profile['inbounds'])
+        direct = next(o for o in profile['outbounds'] if o['tag'] == 'direct')
+        assert direct['settings']['domainStrategy'] == 'UseIPv4'
+        assert 'domainStrategy' not in direct['streamSettings']['sockopt']
     for profile in bundle[:2]:
         assert any(rule.get('domain') == ['domain:ai.example.org'] and rule['outboundTag'] == 'vpn'
                    for rule in profile['routing']['rules'])
@@ -355,7 +359,7 @@ def test_vless_bundle_pairs_wireguard_and_forwards_os_dns(runtime, monkeypatch):
     routing = json.loads(base64.b64decode(
         response.headers['routing'].removeprefix('happ://routing/onadd/')))
     assert routing['RemoteDNSIP'] == routing['DomesticDNSIP'] == '1.1.1.1'
-    assert routing['DomainStrategy'] == 'AsIs'
+    assert routing['DomainStrategy'] == 'IPIfNonMatch'
     assert browser().get(f'/device/{PILOT}/happ/bundle/download').get_json() == bundle
 
 
@@ -382,17 +386,19 @@ def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch)
     prefix = 'happ://routing/onadd/'
     before_routing = json.loads(base64.b64decode(initial.headers['routing'].removeprefix(prefix)))
     trial_routing = json.loads(base64.b64decode(enabled.headers['routing'].removeprefix(prefix)))
-    assert before_routing['DomainStrategy'] == 'AsIs'
+    assert before_routing['DomainStrategy'] == 'IPIfNonMatch'
     assert trial_routing == {**before_routing, 'DomainStrategy': 'IPOnDemand'}
     assert enabled.headers['announce'] == initial.headers['announce']
     *regular, profile = enabled.get_json()
-    assert regular == initial.get_json()
+    assert len(regular) == 6 and all('dns' not in config for config in regular)
+    assert [p['remarks'] for p in regular] == [p['remarks'] for p in initial.get_json()]
+    assert all(config['routing']['domainStrategy'] == 'AsIs' for config in regular)
     assert profile['remarks'] == '🧪 Умный VPN · DNS Xray'
     assert profile['dns']['servers'] == ['1.1.1.1', '8.8.8.8']
     assert profile['routing']['rules'][1] == {
         'type': 'field', 'outboundTag': 'dns-out', 'port': '53', 'network': 'tcp,udp'}
     assert profile['routing']['domainStrategy'] == 'AsIs'
-    happ_subscription_profiles._use_system_dns(profile)
+    happ_subscription_profiles._replace_dns(profile, None)
     assert {**profile, 'remarks': regular[0]['remarks'], 'meta': regular[0]['meta']} == regular[0]
     assert browser_client.get(sibling_url).data == sibling.data
 
@@ -836,12 +842,14 @@ def test_modern_subscription_delivers_only_selected_transport_for_all_modes(
     assert response.status_code == 200
     bundle = response.get_json()
     if protocol == 'vless':
-        assert [config['outbounds'][0]['protocol'] for config in bundle] == ['vless', 'wireguard'] * 3
-        assert all(('dns' in config) == family for config in bundle)
+        assert [next(o['protocol'] for o in p['outbounds'] if o['tag'] == 'vpn')
+                for p in bundle] == ['vless', 'wireguard'] * 3
+        expected_dns = ['10.8.0.1'] if family else ['8.8.8.8', '1.1.1.1']
+        assert all(config['dns']['servers'] == expected_dns for config in bundle)
         bundle = [bundle[4], bundle[0], bundle[2]]
     assert len(bundle) == 3 and len({config['remarks'] for config in bundle}) == 3
     for mode, config in zip(happ_pilot.BUNDLE_MODES, bundle, strict=True):
-        assert config['outbounds'][0]['protocol'] == protocol
+        assert next(o['protocol'] for o in config['outbounds'] if o['tag'] == 'vpn') == protocol
         legacy = browser(None).get(subscription(mode=mode)).get_json()
         assert legacy['dns']['servers'] == (['10.8.0.1'] if family else ['1.1.1.1','8.8.8.8'])
         assert not any(label in legacy['remarks'] for label in ('Hysteria','VLESS','WireGuard'))
