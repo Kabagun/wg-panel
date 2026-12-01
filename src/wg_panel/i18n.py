@@ -407,7 +407,7 @@ UI_STRINGS = {
     "picker_wireguard_continue": ("Continue with WireGuard", "Продолжить с WireGuard"),
     "picker_happ_detail": ("VLESS and WireGuard are two ways to connect. Happ shows the options available for each mode.", "VLESS и WireGuard — два способа подключения. В каждом режиме Happ показывает доступные варианты."),
     "picker_wireguard_detail": ("When WireGuard is on, all internet traffic uses the VPN.", "Когда WireGuard включён, весь интернет-трафик идёт через VPN."),
-    "picker_happ_outcome": ("All sites or just some. Three modes in the app.", "Все сайты или только часть. Три режима в приложении."),
+    "picker_happ_outcome": ("Use the VPN for all sites or just the ones on the list.", "Открывайте через VPN все сайты или только те, что в списке."),
     "picker_wireguard_outcome": ("One switch for the whole internet", "Один переключатель для всего интернета"),
     "picker_intro": ("Choose an app for this device.", "Выберите приложение для этого устройства."),
     "guide_need_app": ("How to install {app}", "Как установить {app}"),

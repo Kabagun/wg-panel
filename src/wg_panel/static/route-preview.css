@@ -344,6 +344,25 @@
   line-height: 1.45;
 }
 
+@media (min-width: 1024px) {
+  .vpn-picker-workspace { max-width: 860px; }
+
+  @container route-preview (min-width: 620px) {
+    .route-preview-map {
+      grid-template-columns: minmax(0, 232px) minmax(24px, 1fr) minmax(0, 176px);
+      min-block-size: 248px;
+    }
+
+    .route-preview-source { padding-block: 7px; }
+    .route-preview-mark { font-size: 13px; }
+    .route-preview-mark :is(img, svg) { inline-size: 24px; block-size: 24px; }
+    .route-preview-hint { font-size: 12px; }
+    .route-preview-destination { min-block-size: 48px; gap: 7px; font-size: 14px; }
+    .route-preview-destination svg { inline-size: 20px; block-size: 20px; }
+    .route-preview-trail { stroke-width: 1.75px; }
+  }
+}
+
 @container route-preview (max-width: 410px) {
   .route-preview-header {
     padding-inline: 11px;
