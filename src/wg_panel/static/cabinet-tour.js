@@ -22,6 +22,7 @@
     const pointer = dialog.querySelector("[data-tour-pointer]");
     const card = dialog.querySelector("[data-tour-card]");
     const mobile = window.matchMedia("(max-width: 760px)");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const body = document.body;
     const inert = [];
     const shownFallbacks = [];
@@ -205,6 +206,9 @@
     function stepContent() {
       const {step, revealed, app} = progress;
       const kind = app === "wireguard" ? "WireGuard" : "Happ";
+      if (step === "intro") return [null, say("Показать, как пользоваться кабинетом?", "Would you like a quick tour?"),
+        say("На учебном устройстве попробуем выбрать приложение и открыть профиль VPN.", "Try choosing an app and opening a VPN profile on a sample device."),
+        false, say("Начать обзор", "Start tour")];
       if (step === "welcome") return ["home", say("Обзор кабинета", "Cabinet guide"),
         say("Перейдите к устройствам, чтобы начать обзор.", "Open Devices to start the guide."), true];
       if (step === "devices") return ["add", say("Попробуйте на примере", "Try an example"),
@@ -296,7 +300,7 @@
     function showStep(focus = true) {
       restorePage();
       const [name, text, help, isAction, nextLabel] = stepContent();
-      const target = findTarget(name);
+      const target = name ? findTarget(name) : null;
       const region = name === "profile-action" ? target?.closest("details") : target;
       if (isAction) activeAction = target;
       if (progress.step === "devices" && target) {
@@ -309,21 +313,33 @@
       title.textContent = text;
       description.textContent = help;
       feedback.textContent = "";
-      count.textContent = progress.step === "welcome" ? ""
+      const intro = progress.step === "intro";
+      dialog.classList.toggle("is-intro", intro);
+      count.textContent = intro || progress.step === "welcome" ? ""
         : say(`Шаг ${steps.indexOf(progress.step) + 1} из ${steps.length}`, `Step ${steps.indexOf(progress.step) + 1} of ${steps.length}`);
       back.hidden = progress.step === "devices";
-      back.textContent = progress.step === "welcome" ? say("Остаться здесь", "Stay here") : say("Назад", "Back");
+      back.textContent = intro ? say("Пропустить", "Skip") :
+        progress.step === "welcome" ? say("Остаться здесь", "Stay here") : say("Назад", "Back");
       next.hidden = !nextLabel;
       next.textContent = nextLabel ?? "";
       isolate([region, document.querySelector("[data-example-exit]")]);
-      if (!dialog.open) dialog.show();
+      const alreadyOpen = dialog.open;
+      if (!alreadyOpen) dialog.show();
       observe(region);
       if (target) {
         const rect = target.getBoundingClientRect();
-        if (rect.top < 16 || rect.bottom > innerHeight - 16) target.scrollIntoView({block: "center", behavior: "instant"});
+        if (rect.top < 16 || rect.bottom > innerHeight - 16) {
+          target.scrollIntoView({block: "center", behavior: reducedMotion.matches ? "instant" : "smooth"});
+        }
       }
       position();
-      if (focus) title.focus({preventScroll: true});
+      if (focus) {
+        title.focus({preventScroll: true});
+        if (alreadyOpen && !reducedMotion.matches && card.animate) {
+          card.animate([{opacity: 0.65, transform: "translateY(5px)"}, {opacity: 1, transform: "none"}],
+            {duration: 220, easing: "ease-out"});
+        }
+      }
     }
 
     function save() {
@@ -340,12 +356,14 @@
     }
 
     function resume(saved) {
-      if (!saved || !["welcome", ...steps].includes(saved.step)) return false;
+      if (!saved || !["intro", "welcome", ...steps].includes(saved.step)) return false;
       if (safeReturn(saved.origin) !== saved.origin) saved.origin = home;
       const screen = currentExample();
       const catalog = screen === "catalog" || catalogPaths.includes(location.pathname);
       let step;
-      if (catalog) step = saved.step === "account" ? "account" : "catalog";
+      if (saved.step === "intro" && startRoute() === saved.origin) step = "intro";
+      else if (saved.step === "welcome" && startRoute() === saved.origin && location.pathname !== home) step = "welcome";
+      else if (catalog) step = saved.step === "account" ? "account" : "catalog";
       else if (screen) {
         step = screen === "choose" ? "choose" : screen.endsWith("-name") ? "name" : screen.endsWith("-settings") ? "settings" : "profile";
         if (screen !== "choose") saved.app = screen.startsWith("wireguard") ? "wireguard" : "happ";
@@ -369,7 +387,7 @@
 
     function start() {
       const origin = currentExample() ? home : startRoute() ?? home;
-      progress = {step: location.pathname === home ? "devices" : "welcome", origin, drafts: draftSnapshot(), app: "happ"};
+      progress = {step: "intro", origin, drafts: draftSnapshot(), app: "happ"};
       save();
       emit("active", "start");
       showStep();
@@ -405,7 +423,7 @@
 
     function goBack() {
       const {step, app, revealed} = progress;
-      if (step === "welcome") { finish("skip"); return; }
+      if (step === "intro" || step === "welcome") { finish("skip"); return; }
       if (revealed) {
         progress.revealed = false;
         save();
@@ -462,7 +480,8 @@
     close.addEventListener("click", () => finish("skip"));
     back.addEventListener("click", goBack);
     next.addEventListener("click", () => {
-      if (progress.step === "account") finish("complete");
+      if (progress.step === "intro") setStep(location.pathname === home ? "devices" : "welcome");
+      else if (progress.step === "account") finish("complete");
       else if (progress.step === "catalog" && !mobile.matches) setStep("account");
       else {
         progress.revealed = true;
