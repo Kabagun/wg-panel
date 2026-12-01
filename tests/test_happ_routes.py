@@ -257,8 +257,8 @@ def test_subscription_presentation_uses_new_trusted_usage_without_collecting_or_
     assert 'support-url' not in response.headers
     announcement = base64.b64decode(response.headers['announce'].removeprefix('base64:')).decode()
     assert '11.2026' in announcement and 'с 15.11' not in announcement
-    assert 'Безлимит' in announcement and '🧠 AI и список админа' in announcement
-    assert 'Периодически выключайте и включайте VPN' in announcement
+    assert 'Безлимит' in announcement and announcement.startswith('Начните с «Умный VPN»')
+    assert 'Обновили подписку? Переподключите VPN.' in announcement
     assert len(announcement) <= 200 and 'expire' not in response.headers['subscription-userinfo']
     assert traffic.load_traffic() == before
 
@@ -313,6 +313,49 @@ def test_bundle_contains_three_distinct_transport_identities_and_shared_dns(runt
     assert routing['RemoteDNSIP'] == routing['DomesticDNSIP'] == '1.1.1.1'
     assert routing['ProxyIp'] == ['1.1.1.1']
     assert routing['Geoipurl'].endswith('/geoip.dat')
+    assert browser().get(f'/device/{PILOT}/happ/bundle/download').get_json() == bundle
+
+
+def test_vless_bundle_pairs_wireguard_and_forwards_os_dns(runtime, monkeypatch):
+    from wg_panel import happ_runtime
+    from test_happ_transports import VLESS
+
+    identity = core.load_users()[ADMIN]['account_id']
+    happ_pilot.save_rules(identity, 'ai.example.org\n192.0.2.0/24', 0)
+    monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
+        {'id': 'vless-reality', 'title': 'VLESS', 'available': True}])
+    monkeypatch.setattr(happ_runtime, 'client_settings',
+                        lambda _device, selected: VLESS if selected == 'vless-reality' else {})
+    response = browser(None).get(subscription(mode='bundle'))
+    assert response.status_code == 200
+    bundle = response.get_json()
+    assert [profile['remarks'] for profile in bundle] == [
+        '🇫🇮 🧠 Умный VPN · VLESS', '🇫🇮 🧠 Умный VPN · WireGuard',
+        '🇫🇮 🏡 РБ/РФ напрямую · VLESS', '🇫🇮 🏡 РБ/РФ напрямую · WireGuard',
+        '🇫🇮 🌐 Весь интернет · VLESS', '🇫🇮 🌐 Весь интернет · WireGuard',
+    ]
+    assert [profile['outbounds'][0]['protocol'] for profile in bundle] == [
+        'vless', 'wireguard'] * 3
+    assert len({profile['outbounds'][0]['settings']['secretKey'] for profile in bundle[1::2]}) == 3
+    assert [item['routing']['rules'][-1]['outboundTag'] for item in bundle] == [
+        'direct', 'direct', 'vpn', 'vpn', 'vpn', 'vpn']
+    for profile in bundle:
+        assert 'dns' not in profile
+        assert all(outbound['tag'] != 'dns-out' for outbound in profile['outbounds'])
+        assert profile['routing']['domainStrategy'] == 'AsIs'
+        assert profile['routing']['rules'][0] == {
+            'type': 'field', 'outboundTag': 'vpn', 'port': '53', 'network': 'tcp,udp'}
+        assert all(inbound['sniffing']['routeOnly'] for inbound in profile['inbounds'])
+    for profile in bundle[:2]:
+        assert any(rule.get('domain') == ['domain:ai.example.org'] and rule['outboundTag'] == 'vpn'
+                   for rule in profile['routing']['rules'])
+    for profile in bundle[2:4]:
+        assert any(rule.get('ip') == ['geoip:by', 'geoip:ru'] and rule['outboundTag'] == 'direct'
+                   for rule in profile['routing']['rules'])
+    routing = json.loads(base64.b64decode(
+        response.headers['routing'].removeprefix('happ://routing/onadd/')))
+    assert routing['RemoteDNSIP'] == routing['DomesticDNSIP'] == '1.1.1.1'
+    assert routing['DomainStrategy'] == 'AsIs'
     assert browser().get(f'/device/{PILOT}/happ/bundle/download').get_json() == bundle
 
 
@@ -473,9 +516,10 @@ def test_admin_comparison_bundle_has_six_named_modes_and_keeps_other_subscriptio
         'version': 1, 'accounts': {'a' * 64: 'tcp', 'b' * 64: 'tcp'}})
     monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
         {'id': 'vless-reality', 'title': 'VLESS / REALITY', 'available': True}])
-    monkeypatch.setattr(happ_runtime, 'client_settings', lambda item, _transport: {
+    monkeypatch.setattr(happ_runtime, 'client_settings', lambda item, transport: {
         **VLESS, 'uuid': ('d4a79772-9db8-4bdc-a146-63fdd4709975' if item['wg_name'] == PILOT
-                         else 'd4a79772-9db8-4bdc-a146-63fdd4709976')})
+                         else 'd4a79772-9db8-4bdc-a146-63fdd4709976')}
+        if transport == 'vless-reality' else {})
     from wg_panel.happ_subscription_usage import record_sample
     usage_history = {}
     for name, upload, download in [(PILOT, 123, 456), (FOREIGN, 7, 8), (SECOND, 10**9, 10**9)]:
@@ -509,7 +553,9 @@ def test_admin_comparison_bundle_has_six_named_modes_and_keeps_other_subscriptio
     assert response.headers['profile-update-interval'] == '1'
     assert response.headers['subscription-userinfo'] == 'upload=130; download=464; total=0'
     assert '6 профилей' in base64.b64decode(response.headers['announce'].removeprefix('base64:')).decode()
-    assert len(browser(None).get(subscription(name=FOREIGN, mode='bundle')).get_json()) == 3
+    foreign = browser(None).get(subscription(name=FOREIGN, mode='bundle')).get_json()
+    assert [profile['outbounds'][0]['protocol'] for profile in foreign] == ['vless', 'wireguard'] * 3
+    assert all('dns' in profile for profile in foreign)
     assert browser(None).get(subscription(mode='all')).get_json()['dns']['servers'] == [
         'tcp://1.1.1.1', 'tcp://8.8.8.8']
     page = browser().get(f'/device/{PILOT}/happ?section=modes', headers={'Accept-Language': 'ru'}).get_data(as_text=True)
@@ -741,18 +787,24 @@ def test_modern_subscription_delivers_only_selected_transport_for_all_modes(
     monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
         {'id': transport, 'title': 'Selected transport', 'available': True}])
     monkeypatch.setattr(happ_runtime, 'client_settings',
-                        lambda _device, selected: HYS if selected=='hysteria2' else VLESS)
+                        lambda _device, selected: {'hysteria2': HYS, 'vless-reality': VLESS}.get(selected, {}))
     before = (runtime.clients/f'{PILOT}.conf').read_bytes()
     response = browser(None).get(subscription(mode='bundle'))
     assert response.status_code == 200
     bundle = response.get_json()
+    if protocol == 'vless':
+        assert [config['outbounds'][0]['protocol'] for config in bundle] == ['vless', 'wireguard'] * 3
+        assert all(('dns' in config) == family for config in bundle)
+        bundle = [bundle[4], bundle[0], bundle[2]]
     assert len(bundle) == 3 and len({config['remarks'] for config in bundle}) == 3
     for mode, config in zip(happ_pilot.BUNDLE_MODES, bundle, strict=True):
         assert config['outbounds'][0]['protocol'] == protocol
-        assert config['dns']['servers'] == (['10.8.0.1'] if family else ['1.1.1.1','8.8.8.8'])
-        assert not any(label in config['remarks'] for label in ('Hysteria','VLESS','WireGuard'))
-        assert browser(None).get(subscription(mode=mode)).get_json() == config
-        assert browser().get(f'/device/{PILOT}/happ/{mode}/download').get_json() == config
+        legacy = browser(None).get(subscription(mode=mode)).get_json()
+        assert legacy['dns']['servers'] == (['10.8.0.1'] if family else ['1.1.1.1','8.8.8.8'])
+        assert not any(label in legacy['remarks'] for label in ('Hysteria','VLESS','WireGuard'))
+        assert browser().get(f'/device/{PILOT}/happ/{mode}/download').get_json() == legacy
+        if protocol == 'hysteria':
+            assert legacy == config
     assert (runtime.clients/f'{PILOT}.conf').read_bytes() == before
     assert browser().get(f'/device/{PILOT}/happ').status_code == 200
     assert browser().get(f'/device/{PILOT}/happ?transport=wireguard').status_code == 404

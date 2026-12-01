@@ -29,7 +29,8 @@ def test_public_control_bundle_header_and_page_report_seven_entries(runtime, mon
         'version': 1, 'accounts': {'a' * 64: 'tcp', 'b' * 64: 'tcp'}})
     monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
         {'id': 'vless-reality', 'title': 'VLESS / REALITY', 'available': True}])
-    monkeypatch.setattr(happ_runtime, 'client_settings', lambda _device, _transport: VLESS)
+    monkeypatch.setattr(happ_runtime, 'client_settings',
+                        lambda _device, transport: VLESS if transport == 'vless-reality' else {})
     response = browser(None).get(subscription(mode='bundle'))
     assert response.status_code == 200
     configs = response.get_json()
@@ -44,7 +45,7 @@ def test_public_control_bundle_header_and_page_report_seven_entries(runtime, mon
     page = browser().get(f'/device/{PILOT}/happ?section=modes', headers={'Accept-Language': 'ru'}).get_data(as_text=True)
     assert t('device_dns_control', 'ru') in page
     assert t('device_dns_comparison', 'ru') not in page
-    assert len(browser(None).get(subscription(name=FOREIGN, mode='bundle')).get_json()) == 3
+    assert len(browser(None).get(subscription(name=FOREIGN, mode='bundle')).get_json()) == 6
 
 
 @pytest.mark.parametrize('comparison,control', [(False, True), (True, 1), (True, 'true')])

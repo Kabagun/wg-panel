@@ -136,19 +136,25 @@ def _response(device, mode, rules):
     from ..happ_comparison import export_bundle
     from ..happ_geosite_pilot import append_profile, apply_routing_header
     from ..happ_subscription_info import subscription_title
+    from ..happ_subscription_profiles import standard_profiles, system_dns_routing_header
     comparison = export_bundle(device) if mode == 'bundle' else None
     config = (comparison['configs'] if comparison else
               happ_pilot.exported_bundle(device, rules) if mode == 'bundle' else
               happ_pilot.exported_config(device, mode, rules, _transport(device)))
+    routing = (happ_pilot.comparison_routing_header(device, config)
+               if comparison else happ_pilot.routing_header(device, mode, config))
     geosite_trial = None
     if mode == 'bundle' and comparison is None:
         config, geosite_trial = append_profile(device, config, rules)
+        pairs = standard_profiles(device, config, rules)
+        if pairs is not None:
+            config = pairs
+            if not device['safe_internet']:
+                routing = system_dns_routing_header(routing)
     response = Response(json.dumps(config, ensure_ascii=False, indent=2),
                         content_type='application/json; charset=utf-8')
     response.headers.set('Content-Disposition', 'attachment',
                          filename=f"{device['device']}-{mode}.json")
-    routing = (happ_pilot.comparison_routing_header(device, config)
-               if comparison else happ_pilot.routing_header(device, mode, config))
     response.headers['routing'] = apply_routing_header(routing, geosite_trial)
     response.headers['profile-title'] = 'base64:' + base64.b64encode(
         subscription_title(mode, comparison=bool(comparison), device_name=validate_device_label(device.get('display_label', ''))).encode('utf-8')).decode('ascii')

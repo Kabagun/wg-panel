@@ -150,21 +150,17 @@ def test_device_page_only_never_accepts_subscription_links_or_tokens(path):
         headers(device_path=path)
 
 
-@pytest.mark.parametrize('comparison', [False, True])
 @pytest.mark.parametrize('scope', ['device', 'account'])
-def test_utf8_announcement_describes_exact_profile_and_usage_scope(comparison, scope):
-    text = announcement(headers(comparison=comparison, usage_scope=scope))
+def test_comparison_announcement_describes_profile_and_usage_scope(scope):
+    text = announcement(headers(comparison=True, usage_scope=scope))
     assert len(text.encode('utf-16-le')) // 2 <= 200
-    assert len(text.splitlines()) == (4 if comparison else 6)
+    assert len(text.splitlines()) == 4
     assert 'AI' in text and 'спис' in text and 'остальное напрямую' in text
-    if not comparison:
-        assert '🌐 Всё через VPN' in text
-        assert '🏡 РБ/РФ напрямую, остальное → VPN' in text
-    assert ('6 профилей' in text) is comparison
+    assert '6 профилей' in text
     assert '11.2026' in text
     assert (' · аккаунт' in text) is (scope == 'account')
     assert 'Безлимит' in text
-    assert 'семейный/обычный DNS' in text if comparison else 'AI и список админа' in text
+    assert 'семейный/обычный DNS' in text
     assert text.splitlines()[1].startswith('🔄 Периодически выключайте и включайте VPN')
 
 
@@ -176,7 +172,7 @@ def test_utf8_announcement_describes_exact_profile_and_usage_scope(comparison, s
 def test_explicit_dns_status_is_encoded_in_standard_ascii_headers(safe, status):
     result = headers(safe_internet=safe)
     text = announcement(result)
-    assert text.splitlines()[0] == status
+    assert text.splitlines()[-2] == status
     assert base64.b64encode(text.encode('utf-8')).decode('ascii') == result['announce'][7:]
     assert all(value.isascii() and '\r' not in value and '\n' not in value
                for value in result.values())
@@ -198,27 +194,38 @@ def test_banner_is_bounded_for_every_status_scope_and_month(
                                 comparison_control=control, usage_scope=scope,
                                 usage_started_at=started))
     lines = text.splitlines()
-    assert len(lines) == (4 if comparison else 6)
-    assert lines[1].startswith('🔄 Периодически выключайте и включайте VPN')
     assert len(text.encode('utf-16-le')) // 2 <= 200
-    assert lines[0].startswith('♾️ Безлимит')
     assert '11.2026' in lines[-1]
     assert 'с 30.11' not in lines[-1]
     assert (' · аккаунт' in lines[-1]) is (scope == 'account')
     assert (' · подписка' in lines[-1]) is (scope == 'sources')
     if comparison:
+        assert len(lines) == 4
+        assert lines[0].startswith('♾️ Безлимит')
+        assert lines[1].startswith('🔄 Периодически выключайте и включайте VPN')
         assert f'{7 if control else 6} профилей' in lines[0]
         assert 'семейный/обычный DNS' in lines[0]
         assert 'Семейная защита' not in lines[0]
+    else:
+        assert lines[0].startswith('Начните с «Умный VPN»')
+        assert lines[1].startswith('РБ/РФ напрямую')
+        assert lines[2].startswith('Весь интернет')
+        show_notice = safe is None and scope == 'device'
+        assert lines[3:-2] == (['Обновили подписку? Переподключите VPN.'] if show_notice else [])
+        assert lines[-2].startswith('♾️ Безлимит')
+        assert lines[-1].startswith('📊 Трафик 11.2026')
     assert ('контроль UDP без QUIC' in text) is control
 
 
-def test_current_device_banner_keeps_full_reconnect_notice_and_traffic():
-    text = announcement(headers())
-    assert text.splitlines()[1] == (
-        '🔄 Периодически выключайте и включайте VPN для обновления настроек.')
-    assert text.splitlines()[-1] == '📊 Трафик 11.2026'
-    assert 'Семейная защита' not in text
+def test_current_device_banner_leads_with_mode_guide_and_keeps_reconnect_notice():
+    assert announcement(headers()).splitlines() == [
+        'Начните с «Умный VPN» — VPN только для сайтов из списка.',
+        'РБ/РФ напрямую — местные сайты без VPN.',
+        'Весь интернет — всё через VPN.',
+        'Обновили подписку? Переподключите VPN.',
+        '♾️ Безлимит',
+        '📊 Трафик 11.2026',
+    ]
 
 
 @pytest.mark.parametrize('field,value', [

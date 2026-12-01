@@ -7,6 +7,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 _ERROR = 'Invalid subscription presentation data'
 _MAX_BYTES = (1 << 63) - 1
+_ANNOUNCE_MAX_UTF16_UNITS = 200
 _DEVICE_PATH = re.compile(
     r'/device/[a-z0-9][a-z0-9_-]{0,127}(?:/happ(?:/access/[A-Za-z0-9_-]{43})?)?')
 _PATH_PART = re.compile(r'[A-Za-z0-9_.-]{1,128}')
@@ -16,6 +17,12 @@ _SCOPE = {'device': 'это устройство', 'account': 'все устро
 _SCOPE_SHORT = {'device': '', 'account': ' · аккаунт', 'sources': ' · подписка'}
 _RECONNECT_NOTICE = '🔄 Периодически выключайте и включайте VPN для обновления настроек.'
 _RECONNECT_NOTICE_SHORT = '🔄 Периодически выключайте и включайте VPN.'
+_SUBSCRIPTION_UPDATE_NOTICE = 'Обновили подписку? Переподключите VPN.'
+_ROUTING_GUIDE = (
+    'Начните с «Умный VPN» — VPN только для сайтов из списка.',
+    'РБ/РФ напрямую — местные сайты без VPN.',
+    'Весь интернет — всё через VPN.',
+)
 _PROFILES = {
     'all': ('🌐 Всё через VPN', 'Весь интернет через VPN'),
     'custom': ('🧠 Умный VPN', 'AI и сервисы из списка → VPN'),
@@ -116,6 +123,33 @@ def _panel_links(base_url, device_path):
     return device
 
 
+def _announcement_fits(announcement):
+    return len(announcement.encode('utf-16-le')) // 2 <= _ANNOUNCE_MAX_UTF16_UNITS
+
+
+def _normal_announcement(status, period):
+    announcement = '\n'.join((*_ROUTING_GUIDE, _SUBSCRIPTION_UPDATE_NOTICE, status, period))
+    if _announcement_fits(announcement):
+        return announcement
+    return '\n'.join((*_ROUTING_GUIDE, status, period))
+
+
+def _comparison_announcement(status, period, short_period):
+    detailed = '🧠 Умный VPN: AI и сервисы из списка → VPN, остальное напрямую'
+    compact = '🧠 AI и список админа → VPN, остальное напрямую'
+    for notice, explanation, traffic in (
+        (_RECONNECT_NOTICE, detailed, period),
+        (_RECONNECT_NOTICE, compact, period),
+        (_RECONNECT_NOTICE, compact, short_period),
+        (_RECONNECT_NOTICE_SHORT, compact, short_period),
+        (_RECONNECT_NOTICE_SHORT, '🧠 AI и список → VPN, остальное напрямую', short_period),
+    ):
+        announcement = f'{status}\n{notice}\n{explanation}\n{traffic}'
+        if _announcement_fits(announcement):
+            return announcement
+    raise ValueError(_ERROR)
+
+
 def build_headers(*, upload_bytes, download_bytes, panel_base_url, device_path,
                   usage_scope, usage_month=None, comparison=False, usage_started_at=None,
                   comparison_control=False, safe_internet=None):
@@ -156,33 +190,12 @@ def build_headers(*, upload_bytes, download_bytes, panel_base_url, device_path,
         elif safe_internet is not None:
             status += (' · 🛡️ Семейная защита включена' if safe_internet
                        else ' · 🛡️ Семейная защита выключена')
-        explanation = (['🧠 Умный VPN: AI и сервисы из списка → VPN, остальное напрямую']
-                       if comparison else [
-                           '🌐 Всё через VPN: весь интернет',
-                           '🧠 Умный VPN: AI и список админа → VPN, остальное напрямую',
-                           '🏡 РБ/РФ напрямую, остальное → VPN'])
-        notice = _RECONNECT_NOTICE
-        announce = '\n'.join([status, notice, *explanation, period])
-        if len(announce.encode('utf-16-le')) // 2 > 200:
-            explanation = (['🧠 AI и список админа → VPN, остальное напрямую']
-                           if comparison else [
-                               '🌐 Всё через VPN',
-                               '🧠 AI и список админа → VPN, остальное напрямую',
-                               '🏡 РБ/РФ напрямую, остальное → VPN'])
-            announce = '\n'.join([status, notice, *explanation, period])
-        if len(announce.encode('utf-16-le')) // 2 > 200:
-            period = f'📊 {month_label}{_SCOPE_SHORT[usage_scope]}'
-            announce = '\n'.join([status, notice, *explanation, period])
-        if len(announce.encode('utf-16-le')) // 2 > 200:
-            notice = _RECONNECT_NOTICE_SHORT
-            announce = '\n'.join([status, notice, *explanation, period])
-        if len(announce.encode('utf-16-le')) // 2 > 200:
-            explanation = (['🧠 AI и список → VPN, остальное напрямую'] if comparison else [
-                '🌐 Всё → VPN',
-                '🧠 AI и список → VPN, остальное напрямую',
-                '🏡 РБ/РФ напрямую, остальное → VPN'])
-            announce = '\n'.join([status, notice, *explanation, period])
-        if len(announce.encode('utf-16-le')) // 2 > 200:
+        if comparison:
+            short_period = f'📊 {month_label}{_SCOPE_SHORT[usage_scope]}'
+            announce = _comparison_announcement(status, period, short_period)
+        else:
+            announce = _normal_announcement(status, period)
+        if not _announcement_fits(announce):
             raise ValueError(_ERROR)
         headers = {
             'profile-web-page-url': device_url,
