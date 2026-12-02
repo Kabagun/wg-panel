@@ -386,6 +386,39 @@ def test_vless_bundle_pairs_wireguard_with_default_network_settings(runtime, mon
     assert routing['DomainStrategy'] == 'IPIfNonMatch'
     assert browser().get(f'/device/{PILOT}/happ/bundle/download').get_json() == bundle
 
+    for user_agent, tun_type, expected in (
+        ('Happ/4.7.2/Windows', 'xray', bundle[1::2]),
+        ('Happ/6.4.0/ios', 'default', bundle[::2]),
+        ('Happ/3.2.0/Android', 'default', bundle[::2]),
+    ):
+        platform_bundle = browser(None).get(subscription(mode='bundle'), headers={'User-Agent': user_agent})
+        assert platform_bundle.status_code == 200
+        assert platform_bundle.get_json() == expected
+        assert platform_bundle.headers['tun-type'] == tun_type
+        assert platform_bundle.headers['routing'] == response.headers['routing']
+        assert 'User-Agent' in platform_bundle.vary
+
+
+@pytest.mark.parametrize(('user_agent', 'protocol'), [
+    ('Happ/4.8.11/Windows', 'wireguard'),
+    ('Happ/6.4.0/iOS', 'vless'),
+    ('Happ/3.2.0/Android', 'vless'),
+])
+def test_platform_subscription_overrides_hysteria_default(runtime, monkeypatch, user_agent, protocol):
+    from wg_panel import happ_runtime
+    from test_happ_transports import HYS, VLESS
+
+    monkeypatch.setattr(happ_runtime, 'settings', lambda: {'client_transport': 'hysteria2'})
+    monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
+        {'id': 'hysteria2', 'title': 'Hysteria2', 'available': True}])
+    monkeypatch.setattr(happ_runtime, 'client_settings',
+                        lambda _device, selected: {'hysteria2': HYS, 'vless-reality': VLESS, 'wireguard': {}}[selected])
+
+    response = browser(None).get(subscription(mode='bundle'), headers={'User-Agent': user_agent})
+    assert response.status_code == 200
+    assert [next(out['protocol'] for out in profile['outbounds'] if out['tag'] == 'vpn')
+            for profile in response.get_json()] == [protocol] * 3
+
 
 def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch):
     from wg_panel import happ_runtime, happ_subscription_profiles
@@ -396,17 +429,21 @@ def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch)
     monkeypatch.setattr(happ_runtime, 'client_settings',
                         lambda _device, selected: VLESS if selected == 'vless-reality' else {})
     browser_client = browser(None)
+    phone = {'User-Agent': 'Happ/6.4.0/ios'}
+    windows = {'User-Agent': 'Happ/4.8.11/Windows'}
     target_url = subscription(PILOT, 'bundle')
     sibling_url = subscription(SECOND, 'bundle')
     initial = browser_client.get(target_url)
+    windows_initial = browser_client.get(target_url, headers=windows)
     sibling = browser_client.get(sibling_url)
     assert initial.status_code == sibling.status_code == 200
     nonce = wireguard.get_device(PILOT)['happ_subscription_nonce']
     trial = runtime.data / happ_subscription_profiles.XRAY_DNS_TRIAL
     trial.write_text(hashlib.sha256(nonce.encode('ascii')).hexdigest(), encoding='ascii')
 
-    enabled = browser_client.get(target_url)
+    enabled = browser_client.get(target_url, headers=phone)
     assert enabled.status_code == 200
+    assert browser_client.get(target_url, headers=windows).data == windows_initial.data
     prefix = 'happ://routing/onadd/'
     before_routing = json.loads(base64.b64decode(initial.headers['routing'].removeprefix(prefix)))
     trial_routing = json.loads(base64.b64decode(enabled.headers['routing'].removeprefix(prefix)))

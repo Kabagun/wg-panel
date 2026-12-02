@@ -135,10 +135,14 @@ def view_happ_device(wg_name):
 def _response(device, mode, rules):
     from ..happ_comparison import export_bundle
     from ..happ_geosite_pilot import append_profile, apply_routing_header
+    from ..happ_runtime import settings
     from ..happ_subscription_info import subscription_title
     from ..happ_subscription_profiles import (
         default_routing_header, standard_profiles, xray_dns_trial_enabled,
     )
+    client = re.match(r'^Happ/[^/\s]+/(Windows|iOS|Android)(?:/|$)', request.user_agent.string, re.I)
+    platform = client[1].lower() if client else None
+    transport = {'windows': 'wireguard', 'ios': 'vless-reality', 'android': 'vless-reality'}.get(platform)
     comparison = export_bundle(device) if mode == 'bundle' else None
     config = (comparison['configs'] if comparison else
               happ_pilot.exported_bundle(device, rules) if mode == 'bundle' else
@@ -149,13 +153,21 @@ def _response(device, mode, rules):
     smart_trial = False
     if mode == 'bundle' and comparison is None:
         config, geosite_trial = append_profile(device, config, rules)
-        xray_trial = xray_dns_trial_enabled(device)
-        pairs = standard_profiles(device, config, rules, xray_dns_trial=xray_trial)
-        if pairs is not None:
-            config = pairs
+        xray_trial = platform != 'windows' and xray_dns_trial_enabled(device)
+        standard = standard_profiles(device, config, rules, xray_dns_trial=xray_trial,
+                                     transport=transport)
+        if standard is not None:
+            config = standard
             smart_trial = xray_trial
             if not device['safe_internet'] and not xray_trial:
                 routing = default_routing_header(routing)
+        elif transport == 'vless-reality' and settings():
+            config = happ_pilot.exported_bundle(device, rules, transport=transport)
+            routing = happ_pilot.routing_header(device, mode, config)
+        elif transport == 'wireguard' and any(out['tag'] == 'vpn' and out['protocol'] != 'wireguard'
+                                             for profile in config for out in profile['outbounds']):
+            config = happ_pilot.exported_bundle(device, rules, transport=transport)
+            routing = happ_pilot.routing_header(device, mode, config)
     response = Response(json.dumps(config, ensure_ascii=False, indent=2),
                         content_type='application/json; charset=utf-8')
     response.headers.set('Content-Disposition', 'attachment',
@@ -165,8 +177,8 @@ def _response(device, mode, rules):
         subscription_title(mode, comparison=bool(comparison), device_name=validate_device_label(device.get('display_label', ''))).encode('utf-8')).decode('ascii')
     response.headers['profile-update-interval'] = '1'
     response.headers['tun-enable'] = '1'
-    windows_happ = re.match(r'^Happ/[^/\s]+/Windows(?:/|$)', request.user_agent.string, re.I)
-    response.headers['tun-type'] = 'xray' if windows_happ else 'default'
+    response.headers['tun-type'] = 'xray' if platform == 'windows' else 'default'
+    response.vary.add('User-Agent')
     _presentation_headers(response, device, comparison, smart_trial=smart_trial)
     return response
 

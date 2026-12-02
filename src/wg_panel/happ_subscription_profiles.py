@@ -133,8 +133,8 @@ def _smart_test_profiles(device, source, rules):
     return [profile for profile, _, _ in variants]
 
 
-def standard_profiles(device, configs, rules, *, xray_dns_trial=False):
-    """Return pairs for subscriptions backed by a VLESS listener and WG peers."""
+def standard_profiles(device, configs, rules, *, xray_dns_trial=False, transport=None):
+    """Build the standard modes from the VLESS configuration and WireGuard peers."""
     names = {server_profile_label(mode): mode for mode in _MODE_ORDER}
     sources = {
         names[profile["remarks"]]: profile for profile in configs
@@ -152,13 +152,15 @@ def standard_profiles(device, configs, rules, *, xray_dns_trial=False):
             if not device["safe_internet"]:
                 _keep_client_resolved_routes(vless)
                 _apply_default_network_settings(vless)
-            wireguard = _with_wireguard(vless, device, mode, rules)
             label, description = _LABELS[mode]
             vless["remarks"] = label
-            wireguard["remarks"] = label + " · ПК при раздаче"
-            for profile in (vless, wireguard):
-                profile.setdefault("meta", {})["serverDescription"] = description
-            profiles.extend((vless, wireguard))
+            vless.setdefault("meta", {})["serverDescription"] = description
+            if transport != "wireguard":
+                profiles.append(vless)
+            if transport != "vless-reality":
+                wireguard = _with_wireguard(vless, device, mode, rules)
+                wireguard["remarks"] = label + " · ПК при раздаче"
+                profiles.append(wireguard)
     return profiles
 
 

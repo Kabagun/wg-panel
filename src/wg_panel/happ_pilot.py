@@ -289,7 +289,7 @@ def exported_config(device, mode, rules, transport=None):
     return _export_config(device, mode, rules, _central_config(device, peer_name), transport)
 
 
-def exported_bundle(device, rules):
+def exported_bundle(device, rules, *, transport=None):
     from . import happ_peers
     with core._wireguard_lock:
         if happ_peers.is_internal(device) or device.get('happ_transport_deleting'):
@@ -297,8 +297,11 @@ def exported_bundle(device, rules):
         modes = subscription_modes(device)
         mapping = happ_peers.mode_mapping(device['wg_name'])
         from .happ_runtime import transport_options
-        return [_export_config(device, mode, rules, _central_config(device, mapping[mode]), option['id'])
-                for option in transport_options(device) if option['available'] for mode in modes]
+        available = [option['id'] for option in transport_options(device) if option['available']]
+        if transport is not None and available:
+            available = [transport]
+        return [_export_config(device, mode, rules, _central_config(device, mapping[mode]), selected)
+                for selected in available for mode in modes]
 
 
 def routing_header(device, mode, config):
