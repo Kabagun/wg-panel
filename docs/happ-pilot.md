@@ -31,8 +31,9 @@ listener; already imported connections remain valid during subscription refresh.
 No transport is universally fastest: compare real alternating HTTPS transfers
 over the intended network, with the same endpoints and routing/DNS policy.
 
-On Windows, Happ 4.8.3 and newer receive Xray TUN on subscription import and
-refresh. Older Windows versions and other clients receive the default backend.
+Happ on Windows receives Xray TUN on subscription import and refresh across
+versions. Other clients receive the default backend. Happ 4.8.3 fixed
+domain-based routing for some JSON profiles in Xray TUN.
 Happ TUN uses the configuration's SOCKS inbound with domain sniffing. Verify
 an actual listed domain reaching the VPN server; a successful HTTP response
 alone is not proof that split routing was applied. Current profiles use IPv4

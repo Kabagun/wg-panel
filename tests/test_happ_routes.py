@@ -237,7 +237,8 @@ def test_ordinary_public_subscription_exports_public_dns_and_hourly_import_heade
 
 
 @pytest.mark.parametrize(('user_agent', 'expected_tun_type'), [
-    ('Happ/4.8.2/Windows', 'default'),
+    ('Happ/4.7.2/Windows', 'xray'),
+    ('Happ/4.8.2-beta/windows/640', 'xray'),
     ('Happ/4.8.3/Windows', 'xray'),
     ('Happ/4.8.11/windows/650', 'xray'),
     ('Happ/6.4.0/ios', 'default'),
@@ -245,7 +246,7 @@ def test_ordinary_public_subscription_exports_public_dns_and_hourly_import_heade
     ('Happ/4.8.3/macOS', 'default'),
     ('Mozilla/5.0 (Windows NT 10.0)', 'default'),
 ])
-def test_bundle_uses_xray_tun_on_supported_windows(runtime, user_agent, expected_tun_type):
+def test_bundle_uses_xray_tun_for_all_windows_happ_versions(runtime, user_agent, expected_tun_type):
     client = browser(None)
     url = subscription(mode='bundle')
     original = client.get(url)
