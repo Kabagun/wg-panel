@@ -484,7 +484,8 @@ def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch)
     trial.write_bytes(trial.read_bytes() + b' dns-xray-first\n')
     xray_first = browser_client.get(target_url, headers=phone)
     assert xray_first.status_code == 200
-    assert xray_first.get_json() == enabled.get_json()[1:]
+    _, trial_xray, trial_quattro, trial_no_quic, trial_wireguard = enabled.get_json()
+    assert xray_first.get_json() == [trial_xray, trial_no_quic, trial_quattro, trial_wireguard]
     assert xray_first.headers['routing'] == enabled.headers['routing']
     notice = base64.b64decode(xray_first.headers['announce'].removeprefix('base64:')).decode()
     assert 'Начните с профиля «DNS Xray».' in notice

@@ -121,15 +121,15 @@ def _smart_test_profiles(device, source, rules, first_profile):
     wireguard = _with_wireguard(system, device, "custom", rules)
 
     label, _ = _LABELS["custom"]
-    variants = (
-        (system, "Системный DNS", "VLESS · DNS через систему"),
-        (xray, "DNS Xray", "VLESS · встроенный DNS"),
-        (reference, "Как в Quattro", "DNS и маршрутизация Quattro"),
-        (without_quic, "Системный DNS · без QUIC", "VLESS · системный DNS"),
-        (wireguard, "WireGuard", "WireGuard · системный DNS"),
-    )
+    system_variant = (system, "Системный DNS", "VLESS · DNS через систему")
+    xray_variant = (xray, "DNS Xray", "VLESS · встроенный DNS")
+    quattro_variant = (reference, "Как в Quattro", "DNS и маршрутизация Quattro")
+    no_quic_variant = (without_quic, "Системный DNS · без QUIC", "VLESS · системный DNS")
+    wireguard_variant = (wireguard, "WireGuard", "WireGuard · системный DNS")
     if first_profile == "DNS Xray":
-        variants = variants[1:]
+        variants = (xray_variant, no_quic_variant, quattro_variant, wireguard_variant)
+    else:
+        variants = (system_variant, xray_variant, quattro_variant, no_quic_variant, wireguard_variant)
     for profile, name, description in variants:
         profile["remarks"] = label + " · " + name
         profile.setdefault("meta", {})["serverDescription"] = description
