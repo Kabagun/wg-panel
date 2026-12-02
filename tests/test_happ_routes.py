@@ -481,6 +481,16 @@ def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch)
     assert next(o for o in wireguard_profile['outbounds'] if o['tag'] == 'vpn')['protocol'] == 'wireguard'
     assert browser_client.get(sibling_url).data == sibling.data
 
+    trial.write_bytes(trial.read_bytes() + b' dns-xray-first\n')
+    xray_first = browser_client.get(target_url, headers=phone)
+    assert xray_first.status_code == 200
+    assert xray_first.get_json() == enabled.get_json()[1:]
+    assert xray_first.headers['routing'] == enabled.headers['routing']
+    notice = base64.b64decode(xray_first.headers['announce'].removeprefix('base64:')).decode()
+    assert 'Начните с профиля «DNS Xray».' in notice
+    assert browser_client.get(sibling_url).data == sibling.data
+    assert browser_client.get(target_url, headers=windows).data == windows_initial.data
+
     trial.write_bytes(trial.read_bytes() + b'\n\njunk')
     assert browser_client.get(target_url).data == initial.data
     trial.unlink()

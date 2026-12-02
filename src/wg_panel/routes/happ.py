@@ -138,7 +138,7 @@ def _response(device, mode, rules):
     from ..happ_runtime import settings
     from ..happ_subscription_info import subscription_title
     from ..happ_subscription_profiles import (
-        default_routing_header, standard_profiles, xray_dns_trial_enabled,
+        default_routing_header, standard_profiles, xray_dns_trial_first_profile,
     )
     client = re.match(r'^Happ/[^/\s]+/(Windows|iOS|Android)(?:/|$)', request.user_agent.string, re.I)
     platform = client[1].lower() if client else None
@@ -150,16 +150,16 @@ def _response(device, mode, rules):
     routing = (happ_pilot.comparison_routing_header(device, config)
                if comparison else happ_pilot.routing_header(device, mode, config))
     geosite_trial = None
-    smart_trial = False
+    trial_first_profile = None
     if mode == 'bundle' and comparison is None:
         config, geosite_trial = append_profile(device, config, rules)
-        xray_trial = platform != 'windows' and xray_dns_trial_enabled(device)
-        standard = standard_profiles(device, config, rules, xray_dns_trial=xray_trial,
+        first_profile = xray_dns_trial_first_profile(device) if platform != 'windows' else None
+        standard = standard_profiles(device, config, rules, dns_trial_first_profile=first_profile,
                                      transport=transport)
         if standard is not None:
             config = standard
-            smart_trial = xray_trial
-            if not device['safe_internet'] and not xray_trial:
+            trial_first_profile = first_profile
+            if not device['safe_internet'] and first_profile is None:
                 routing = default_routing_header(routing)
         elif transport == 'vless-reality' and settings():
             config = happ_pilot.exported_bundle(device, rules, transport=transport)
@@ -179,7 +179,7 @@ def _response(device, mode, rules):
     response.headers['tun-enable'] = '1'
     response.headers['tun-type'] = 'xray' if platform == 'windows' else 'default'
     response.vary.add('User-Agent')
-    _presentation_headers(response, device, comparison, smart_trial=smart_trial)
+    _presentation_headers(response, device, comparison, trial_first_profile=trial_first_profile)
     return response
 
 
@@ -205,7 +205,7 @@ def _happ_geo_asset_response(data):
     })
 
 
-def _presentation_headers(response, device, comparison, *, smart_trial=False):
+def _presentation_headers(response, device, comparison, *, trial_first_profile=None):
     from ..happ_device_access import device_access_token
     from ..happ_subscription_info import build_headers
     from ..traffic import load_traffic
@@ -234,7 +234,7 @@ def _presentation_headers(response, device, comparison, *, smart_trial=False):
             usage_started_at=started.astimezone(ZoneInfo('Europe/Minsk')).date().isoformat()
             if started else None, comparison=bool(comparison),
             comparison_control=bool(comparison and len(comparison['configs']) == 7),
-              smart_trial=smart_trial,
+            trial_first_profile=trial_first_profile,
             safe_internet=device['safe_internet'] if family_protection_enabled() else None)
     except (ValueError, TypeError, KeyError, OSError):
         # Presentation settings must never make valid VPN configurations unavailable.

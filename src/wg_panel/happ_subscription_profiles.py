@@ -31,18 +31,19 @@ def _is_reality(profile):
             and outbound.get("streamSettings", {}).get("security") == "reality")
 
 
-def xray_dns_trial_enabled(device):
-    """Bind the trial to the current subscription nonce of one device."""
+def xray_dns_trial_first_profile(device):
+    """Return the first trial profile for the device's current subscription nonce."""
     nonce = device.get("happ_subscription_nonce")
     if device["safe_internet"] or not isinstance(nonce, str) or not re.fullmatch(r"[a-f0-9]{64}", nonce):
-        return False
+        return None
+    expected = hashlib.sha256(nonce.encode("ascii")).hexdigest().encode("ascii")
+    xray_first = expected + b" dns-xray-first"
     try:
         with (Path(core.DATA_DIR) / XRAY_DNS_TRIAL).open("rb") as trial:
-            target = trial.read(66)
+            target = trial.read(len(xray_first) + 2).removesuffix(b"\n")
     except OSError:
-        return False
-    expected = hashlib.sha256(nonce.encode("ascii")).hexdigest().encode("ascii")
-    return target in (expected, expected + b"\n")
+        return None
+    return {expected: "Системный DNS", xray_first: "DNS Xray"}.get(target)
 
 
 def _keep_client_resolved_routes(profile):
@@ -107,7 +108,7 @@ def _with_wireguard(profile, device, mode, rules):
     return wireguard
 
 
-def _smart_test_profiles(device, source, rules):
+def _smart_test_profiles(device, source, rules, first_profile):
     xray = deepcopy(source)
     _keep_client_resolved_routes(xray)
     system = deepcopy(xray)
@@ -127,13 +128,15 @@ def _smart_test_profiles(device, source, rules):
         (without_quic, "Системный DNS · без QUIC", "VLESS · системный DNS"),
         (wireguard, "WireGuard", "WireGuard · системный DNS"),
     )
+    if first_profile == "DNS Xray":
+        variants = variants[1:]
     for profile, name, description in variants:
         profile["remarks"] = label + " · " + name
         profile.setdefault("meta", {})["serverDescription"] = description
     return [profile for profile, _, _ in variants]
 
 
-def standard_profiles(device, configs, rules, *, xray_dns_trial=False, transport=None):
+def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, transport=None):
     """Build the standard modes from the VLESS configuration and WireGuard peers."""
     names = {server_profile_label(mode): mode for mode in _MODE_ORDER}
     sources = {
@@ -145,8 +148,8 @@ def standard_profiles(device, configs, rules, *, xray_dns_trial=False, transport
 
     profiles = []
     with core._wireguard_lock:
-        if xray_dns_trial and not device["safe_internet"]:
-            return _smart_test_profiles(device, sources["custom"], rules)
+        if dns_trial_first_profile and not device["safe_internet"]:
+            return _smart_test_profiles(device, sources["custom"], rules, dns_trial_first_profile)
         for mode in _MODE_ORDER:
             vless = deepcopy(sources[mode])
             if not device["safe_internet"]:
