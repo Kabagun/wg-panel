@@ -236,6 +236,29 @@ def test_ordinary_public_subscription_exports_public_dns_and_hourly_import_heade
     assert routing["RemoteDNSType"] == routing["DomesticDNSType"] == "DoU"
 
 
+@pytest.mark.parametrize(('user_agent', 'expected_tun_type'), [
+    ('Happ/4.8.2/Windows', 'default'),
+    ('Happ/4.8.3/Windows', 'xray'),
+    ('Happ/4.8.11/windows/650', 'xray'),
+    ('Happ/6.4.0/ios', 'default'),
+    ('Happ/3.2.0/Android', 'default'),
+    ('Happ/4.8.3/macOS', 'default'),
+    ('Mozilla/5.0 (Windows NT 10.0)', 'default'),
+])
+def test_bundle_uses_xray_tun_on_supported_windows(runtime, user_agent, expected_tun_type):
+    client = browser(None)
+    url = subscription(mode='bundle')
+    original = client.get(url)
+
+    response = client.get(url, headers={'User-Agent': user_agent})
+
+    assert response.status_code == 200
+    assert response.headers.get('tun-type') == expected_tun_type
+    assert response.headers['tun-enable'] == '1'
+    assert response.headers['routing'] == original.headers['routing']
+    assert response.get_json() == original.get_json()
+
+
 def test_subscription_presentation_uses_new_trusted_usage_without_collecting_or_leaking_history(
         runtime, monkeypatch, happ_usage_clock):
     from wg_panel import happ_runtime

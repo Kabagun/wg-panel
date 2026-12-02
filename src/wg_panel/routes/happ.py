@@ -165,9 +165,13 @@ def _response(device, mode, rules):
         subscription_title(mode, comparison=bool(comparison), device_name=validate_device_label(device.get('display_label', ''))).encode('utf-8')).decode('ascii')
     response.headers['profile-update-interval'] = '1'
     response.headers['tun-enable'] = '1'
-    # Happ's native TUN feeds the configured sniffing SOCKS inbound. The
-    # desktop Xray TUN injected into JSON configs skips those domain rules.
-    response.headers['tun-type'] = 'default'
+    # Happ 4.8.3 fixed domain-based routing for JSON profiles in Xray TUN.
+    windows_happ = re.match(r'^Happ/(\d{1,3})\.(\d{1,3})\.(\d{1,3})/Windows(?:/|$)',
+                            request.user_agent.string, re.I)
+    response.headers['tun-type'] = (
+        'xray' if windows_happ and tuple(map(int, windows_happ.groups())) >= (4, 8, 3)
+        else 'default'
+    )
     _presentation_headers(response, device, comparison, smart_trial=smart_trial)
     return response
 

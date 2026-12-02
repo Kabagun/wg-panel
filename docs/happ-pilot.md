@@ -31,10 +31,12 @@ listener; already imported connections remain valid during subscription refresh.
 No transport is universally fastest: compare real alternating HTTPS transfers
 over the intended network, with the same endpoints and routing/DNS policy.
 
-Desktop subscriptions select Happ TUN, which passes traffic through the
-configuration's SOCKS inbound with domain sniffing. Verify an actual listed
-domain reaching the VPN server; a successful HTTP response alone is not proof
-that split routing was applied. Current profiles use IPv4 for direct egress.
+On Windows, Happ 4.8.3 and newer receive Xray TUN on subscription import and
+refresh. Older Windows versions and other clients receive the default backend.
+Happ TUN uses the configuration's SOCKS inbound with domain sniffing. Verify
+an actual listed domain reaching the VPN server; a successful HTTP response
+alone is not proof that split routing was applied. Current profiles use IPv4
+for direct egress.
 Sniffing rewrites the dialing destination to its hostname as well as selecting
 the route, so TUN IPv6 literals do not bypass the outbound's IPv4 resolution.
 All DNS query types are forwarded to the selected account resolver.
