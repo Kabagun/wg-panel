@@ -354,9 +354,9 @@ def test_vless_bundle_pairs_wireguard_with_default_network_settings(runtime, mon
     assert response.status_code == 200
     bundle = response.get_json()
     assert [profile['remarks'] for profile in bundle] == [
-        '🇫🇮 🧠 Умный VPN', '🇫🇮 🧠 Умный VPN · ПК при раздаче',
-        '🇫🇮 🏡 РБ/РФ напрямую', '🇫🇮 🏡 РБ/РФ напрямую · ПК при раздаче',
-        '🇫🇮 🌐 Весь интернет', '🇫🇮 🌐 Весь интернет · ПК при раздаче',
+        '🇫🇮 🧠 Умный VPN', '🇫🇮 🧠 Умный VPN · WireGuard',
+        '🇫🇮 🏡 РБ/РФ напрямую', '🇫🇮 🏡 РБ/РФ напрямую · WireGuard',
+        '🇫🇮 🌐 Весь интернет', '🇫🇮 🌐 Весь интернет · WireGuard',
     ]
     protocols = [next(o for o in p['outbounds'] if o['tag'] == 'vpn') for p in bundle]
     assert [out['protocol'] for out in protocols] == ['vless', 'wireguard'] * 3
@@ -386,8 +386,10 @@ def test_vless_bundle_pairs_wireguard_with_default_network_settings(runtime, mon
     assert routing['DomainStrategy'] == 'IPIfNonMatch'
     assert browser().get(f'/device/{PILOT}/happ/bundle/download').get_json() == bundle
 
+    windows_profiles = [{**profile, 'remarks': profile['remarks'].removesuffix(' · WireGuard')}
+                        for profile in bundle[1::2]]
     for user_agent, tun_type, expected in (
-        ('Happ/4.7.2/Windows', 'xray', bundle[1::2]),
+        ('Happ/4.7.2/Windows', 'xray', windows_profiles),
         ('Happ/6.4.0/ios', 'default', bundle[::2]),
         ('Happ/3.2.0/Android', 'default', bundle[::2]),
     ):

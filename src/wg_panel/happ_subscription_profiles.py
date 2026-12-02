@@ -159,7 +159,7 @@ def standard_profiles(device, configs, rules, *, xray_dns_trial=False, transport
                 profiles.append(vless)
             if transport != "vless-reality":
                 wireguard = _with_wireguard(vless, device, mode, rules)
-                wireguard["remarks"] = label + " · ПК при раздаче"
+                wireguard["remarks"] = label if transport == "wireguard" else label + " · WireGuard"
                 profiles.append(wireguard)
     return profiles
 
