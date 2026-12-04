@@ -3,12 +3,14 @@
 import hmac
 import json
 import os
+import re
 import unicodedata
 
 from .core import app
 from .traffic import mutate_device_meta
 
-MAX_DEVICE_LABEL_LENGTH = 64
+MAX_DEVICE_LABEL_LENGTH = 15
+_STORED_LABEL_LIMIT = 64  # Older display names can still appear in saved metadata.
 _INVALID_CATEGORIES = {"Cc", "Cf", "Cs", "Zl", "Zp"}
 
 
@@ -17,12 +19,18 @@ def device_label(device):
     return device.get("display_label") or device["device"]
 
 
-def validate_device_label(value):
+def valid_new_device_name(name):
+    return len(name) <= MAX_DEVICE_LABEL_LENGTH and re.fullmatch(
+        r"[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?", name
+    ) is not None
+
+
+def validate_device_label(value, *, max_length=_STORED_LABEL_LIMIT):
     if any(unicodedata.category(character) in _INVALID_CATEGORIES for character in value):
         return None
     label = value.strip()
     # Count as the HTML maxlength does, including two units for astral characters.
-    if 1 <= len(label.encode("utf-16-le")) // 2 <= MAX_DEVICE_LABEL_LENGTH:
+    if 1 <= len(label.encode("utf-16-le")) // 2 <= max_length:
         return label
     return None
 

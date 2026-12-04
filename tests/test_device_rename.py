@@ -99,13 +99,14 @@ def test_owner_can_rename_classic_device_without_changing_config_or_name(runtime
     assert f'action="{path}/rename"' in body
     assert 'for="device-rename-label"' in body
     assert 'name="display_label" value="phone"' in body
+    assert 'maxlength="15"' in body
     before_config = (runtime / f"{CLASSIC}.conf").read_bytes()
     before_download = client.get(path + "/download")
     before = traffic.load_device_meta()
 
-    response = rename(client, CLASSIC, revision, "  Мой телефон & <дом>  ")
+    response = rename(client, CLASSIC, revision, "  Телефон & <дом>  ")
     assert response.status_code == 303 and response.location == path
-    before[CLASSIC]["display_label"] = "Мой телефон & <дом>"
+    before[CLASSIC]["display_label"] = "Телефон & <дом>"
     assert traffic.load_device_meta() == before
     assert wireguard.client_name("alice", "phone") == CLASSIC
     assert wireguard.create_device("alice", "phone") == (True, CLASSIC, "")
@@ -116,7 +117,7 @@ def test_owner_can_rename_classic_device_without_changing_config_or_name(runtime
         after_download.headers["Content-Disposition"] == before_download.headers["Content-Disposition"]
     )
     for owner, url in (("alice", path), ("alice", "/dashboard"), ("operator", "/admin/devices")):
-        assert "Мой телефон &amp; &lt;дом&gt;" in browser(owner).get(url).get_data(as_text=True)
+        assert "Телефон &amp; &lt;дом&gt;" in browser(owner).get(url).get_data(as_text=True)
 
 
 def test_happ_rename_keeps_peers_and_all_token_types_stable(runtime):
@@ -136,10 +137,10 @@ def test_happ_rename_keeps_peers_and_all_token_types_stable(runtime):
     before_files = {path.name: path.read_bytes() for path in runtime.glob("*.conf")}
     before_meta = traffic.load_device_meta()
 
-    response = rename(client, PILOT, revision, "Рабочий VPN", mode="all")
+    response = rename(client, PILOT, revision, "Рабочий ноутбук", mode="all")
     assert response.status_code == 303 and response.location == path
-    assert "Рабочий VPN" in client.get(path).get_data(as_text=True)
-    before_meta[PILOT]["display_label"] = "Рабочий VPN"
+    assert "Рабочий ноутбук" in client.get(path).get_data(as_text=True)
+    before_meta[PILOT]["display_label"] = "Рабочий ноутбук"
     assert traffic.load_device_meta() == before_meta
     assert {path.name: path.read_bytes() for path in runtime.glob("*.conf")} == before_files
     after_device = wireguard.get_device(PILOT)
@@ -148,7 +149,7 @@ def test_happ_rename_keeps_peers_and_all_token_types_stable(runtime):
     assert after_export.status_code == 200 and before_export.json == after_export.json
     assert after_export.headers["routing"] == before_export.headers["routing"]
     title = base64.b64decode(after_export.headers["profile-title"].removeprefix("base64:"))
-    assert "Рабочий VPN" in title.decode()
+    assert title.decode() == "Рабочий ноутбук · VPN"
 
 
 def test_admin_can_rename_protected_router_and_restore_its_original_label(runtime):
@@ -188,7 +189,7 @@ def test_rename_checks_method_authentication_ownership_internal_status_and_csrf(
     assert traffic.load_device_meta() == before
 
 
-@pytest.mark.parametrize("label", ["", "   ", "x" * 65, "x\0y", "after\n", "x\t", "x\u202ey",
+@pytest.mark.parametrize("label", ["", "   ", "x" * 16, "📱" * 8, "x\0y", "after\n", "x\t", "x\u202ey",
                                    "x\u2066y", "x\u2028y", "x\x85y"])
 def test_invalid_labels_do_not_change_metadata_and_reopen_the_editor(runtime, label):
     client = browser()

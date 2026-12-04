@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from flask import Response, abort, flash, redirect, request, session, url_for
 
 from werkzeug.exceptions import NotFound
-from ..device_labels import device_label, validate_device_label
+from ..device_labels import MAX_DEVICE_LABEL_LENGTH, device_label, valid_new_device_name, validate_device_label
 from .. import core, happ_pilot, wireguard
 from ..account_policy import family_protection_enabled
 from ..auth import admin_required, approved_required
@@ -75,7 +75,7 @@ def happ_pilot_page():
     _require_pilot()
     if request.method == 'POST':
         name = request.form.get('device', '').strip().lower()
-        if not re.fullmatch(r'[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?', name):
+        if not valid_new_device_name(name):
             flash(t('ui_name_hint', core._lang()), 'error')
         else:
             ok, wg_name, _error = happ_pilot.create_pilot_device(session['user'], name)
@@ -92,6 +92,7 @@ def happ_pilot_page():
             devices.append(device)
     limit = user.get('max_devices', 3)
     return render_page('happ_pilot.html', 'happ_title', devices=devices, max_devices=limit,
+                       device_name_limit=MAX_DEVICE_LABEL_LENGTH,
                        can_add=not user.get('paused') and (limit == -1 or len(own) < limit))
 
 

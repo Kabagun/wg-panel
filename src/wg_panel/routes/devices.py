@@ -15,6 +15,7 @@ from ..device_labels import (
     device_label,
     rename_revision,
     save_device_label,
+    valid_new_device_name,
     validate_device_label,
 )
 from ..happ_config import MODES
@@ -93,13 +94,7 @@ def add_device():
 
     if request.method == "POST":
         device = request.form.get("device", "").strip().lower()
-        allowed = set("abcdefghijklmnopqrstuvwxyz0123456789-_")
-        if (
-            not 1 <= len(device) <= 64
-            or not all(character in allowed for character in device)
-            or device[0] in "-_"
-            or device[-1] in "-_"
-        ):
+        if not valid_new_device_name(device):
             flash(t("flash_add_invalid", _lang()), "error")
         else:
             client_app = selected_client
@@ -140,6 +135,7 @@ def add_device():
         else:
             route_services = smart_vpn_catalog.preview_services(rules["rules"])
     return render_page("add_device.html", "ui_add", selected_client=selected_client, route_services=route_services,
+                       device_name_limit=MAX_DEVICE_LABEL_LENGTH,
                        account_locked=account_safe_internet_locked(username))
 
 
@@ -219,7 +215,7 @@ def rename_device(wg_name):
     revisions = request.form.getlist("rename_revision")
     labels = request.form.getlist("display_label")
     expected = rename_revision(device, owner, csrf_token())
-    label = validate_device_label(labels[0]) if len(labels) == 1 else None
+    label = validate_device_label(labels[0], max_length=MAX_DEVICE_LABEL_LENGTH) if len(labels) == 1 else None
     if (not expected or len(revisions) != 1
             or not hmac.compare_digest(expected.encode("ascii"), revisions[0].encode("utf-8"))):
         feedback = "device_rename_stale"

@@ -11,7 +11,7 @@
     <form method="post" action="{{ url_for('happ_pilot') }}" class="form-stack happ-create-form">
       {{ csrf() }}
       <label for="happ-device-name">{{ tr('ui_device_name') }}</label>
-      <input id="happ-device-name" name="device" value="{{ request.form.get('device', 'happ-pilot') }}" pattern="[a-z0-9][a-z0-9_-]*[a-z0-9]|[a-z0-9]" minlength="1" maxlength="64" autocomplete="off" aria-describedby="happ-device-name-help" required>
+      <input id="happ-device-name" name="device" value="{{ request.form.get('device', 'happ-pilot') }}" pattern="[a-z0-9]([a-z0-9_\-]*[a-z0-9])?" minlength="1" maxlength="{{ device_name_limit }}" autocomplete="off" aria-describedby="happ-device-name-help" required>
       <p class="field-help" id="happ-device-name-help">{{ tr('ui_name_hint') }}</p>
       <button type="submit" class="button primary">{{ icon('plus', 18) }}{{ tr('happ_create_action') }}</button>
     </form>

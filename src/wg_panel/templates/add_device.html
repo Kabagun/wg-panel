@@ -75,7 +75,7 @@
     <form method="post" action="{{ url_for('add_device') }}" class="form-stack">
       {{ csrf() }}<input type="hidden" name="client_app" value="{{ selected_client }}">
       <label for="device">{{ tr('ui_device_name') }}</label>
-      <input id="device" name="device" pattern="[a-z0-9]([a-z0-9_\-]*[a-z0-9])?" maxlength="64"
+      <input id="device" name="device" pattern="[a-z0-9]([a-z0-9_\-]*[a-z0-9])?" maxlength="{{ device_name_limit }}"
              placeholder="my-phone" value="{{ request.form.get('device', '') }}" aria-describedby="name-help" title="{{ tr('picker_name_rule') }}"
              autocapitalize="none" spellcheck="false" required{% if selected_client == 'wireguard' %} autofocus{% endif %}>
       <p class="field-help" id="name-help">{{ tr('picker_name_hint') }}</p>

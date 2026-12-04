@@ -189,11 +189,29 @@ def test_second_step_preserves_selected_method_with_versioned_post_form(runtime,
     assert all(token in help_text["text"] for token in ("a–z", "-", "_"))
     assert fields["device"]["placeholder"] == "my-phone"
     assert fields["device"]["title"] == t("picker_name_rule", lang)
-    assert fields["device"]["maxlength"] == "64"
+    assert fields["device"]["maxlength"] == "15"
     button, = [node for node in page.within(form) if node["tag"] == "button"]
     assert button["text"] == t(f"picker_create_{client_app}", lang)
     assert page.with_class("back-link")[0]["attrs"]["href"] == "/add"
     assert not runtime.calls
+
+
+@pytest.mark.parametrize("route,client_app,owner", [
+    ("/add", "wireguard", "alice"), ("/add", "happ", "alice"),
+    ("/admin/happ-pilot", "happ", "operator"),
+])
+def test_creation_checks_name_length_before_provisioning(runtime, route, client_app, owner):
+    enable_member(runtime)
+    client = browser(owner)
+    if route == "/admin/happ-pilot":
+        page = DashboardHTML(client.get(route).get_data(as_text=True))
+        field, = [node for node in page.nodes if node["attrs"].get("id") == "happ-device-name"]
+        assert field["attrs"]["maxlength"] == "15"
+    data = {"client_app": client_app, "csrf_token": "synthetic-csrf"}
+    client.post(route, data={**data, "device": "a" * 16})
+    assert runtime.calls == []
+    client.post(route, data={**data, "device": "a" * 15})
+    assert runtime.calls == [(client_app, owner, "a" * 15)]
 
 
 def test_forged_happ_get_or_post_cannot_bypass_availability(runtime):
