@@ -7,7 +7,7 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
-from . import core, happ_pilot
+from . import core, happ_pilot, happ_split_dns
 from .happ_subscription_info import server_profile_label
 
 _MODE_ORDER = ("custom", "by-ru-direct", "all")
@@ -108,7 +108,7 @@ def _with_wireguard(profile, device, mode, rules):
     return wireguard
 
 
-def _smart_test_profiles(device, source, rules, first_profile):
+def _smart_test_profiles(device, source, rules, first_profile, *, split_dns):
     xray = deepcopy(source)
     _keep_client_resolved_routes(xray)
     system = deepcopy(xray)
@@ -119,6 +119,8 @@ def _smart_test_profiles(device, source, rules, first_profile):
     without_quic = deepcopy(system)
     _block_quic(without_quic)
     wireguard = _with_wireguard(system, device, "custom", rules)
+    if split_dns:
+        happ_split_dns.configure(xray, source["dns"]["servers"])
 
     label, _ = _LABELS["custom"]
     system_variant = (system, "Системный DNS", "VLESS · DNS через систему")
@@ -147,14 +149,18 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
         return None
 
     profiles = []
+    split_dns = happ_split_dns.enabled_for(device)
     with core._wireguard_lock:
         if dns_trial_first_profile and not device["safe_internet"]:
-            return _smart_test_profiles(device, sources["custom"], rules, dns_trial_first_profile)
+            return _smart_test_profiles(device, sources["custom"], rules, dns_trial_first_profile,
+                                        split_dns=split_dns)
         for mode in _MODE_ORDER:
             vless = deepcopy(sources[mode])
             if not device["safe_internet"]:
                 _keep_client_resolved_routes(vless)
                 _apply_default_network_settings(vless)
+            if split_dns and mode == "custom":
+                happ_split_dns.configure(vless, sources[mode]["dns"]["servers"])
             label, description = _LABELS[mode]
             vless["remarks"] = label
             vless.setdefault("meta", {})["serverDescription"] = description

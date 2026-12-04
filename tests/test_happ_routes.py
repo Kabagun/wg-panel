@@ -422,6 +422,71 @@ def test_platform_subscription_overrides_hysteria_default(runtime, monkeypatch, 
             for profile in response.get_json()] == [protocol] * 3
 
 
+@pytest.mark.parametrize(('user_agent', 'transport', 'trial_suffix'), [
+    ('Happ/6.4.0/iOS', 'vless', ' dns-xray-first'), ('Happ/6.4.0/iOS', 'vless', ''),
+    ('Happ/4.8.11/Windows', 'wireguard', None),
+])
+def test_smart_split_dns_updates_only_existing_smart_profile(runtime, monkeypatch, user_agent, transport, trial_suffix):
+    from test_happ_transports import VLESS
+
+    from wg_panel import happ_runtime, happ_split_dns
+
+    monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
+        {'id': 'vless-reality', 'title': 'VLESS', 'available': True}])
+    monkeypatch.setattr(happ_runtime, 'client_settings',
+                        lambda _device, selected: VLESS if selected == 'vless-reality' else {})
+    identity = core.load_users()[ADMIN]['account_id']
+    happ_pilot.save_rules(identity, 'selected.example.org\n192.0.2.0/24', 0)
+    if trial_suffix is not None:
+        nonce = wireguard.get_device(PILOT)['happ_subscription_nonce']
+        (runtime.data / 'happ_xray_dns_trial').write_text(
+            hashlib.sha256(nonce.encode('ascii')).hexdigest() + trial_suffix)
+    client = browser(None)
+    headers = {'User-Agent': user_agent}
+    urls = [subscription(name, 'bundle') for name in (PILOT, SECOND, FOREIGN)]
+    initial = [client.get(url, headers=headers) for url in urls]
+    marker = runtime.data / happ_split_dns.ACCOUNT_MARKER
+    marker.write_text(identity + '\n')
+    for url, previous in zip(urls[:2], initial[:2], strict=True):
+        response = client.get(url, headers=headers)
+        assert response.status_code == previous.status_code == 200
+        assert response.headers['routing'] == previous.headers['routing']
+        before, after = previous.get_json(), response.get_json()
+        names = [entry['remarks'] for entry in before]
+        assert [entry['remarks'] for entry in after] == names
+        smart = next((i for i, name in enumerate(names) if name.endswith(' · DNS Xray')), 0)
+        assert before[:smart] == after[:smart] and before[smart + 1:] == after[smart + 1:]
+        profile = after[smart]
+        assert profile['meta'] == before[smart]['meta']
+        outbounds = {out['tag']: out for out in profile['outbounds']}
+        assert outbounds['vpn'] == next(out for out in before[smart]['outbounds'] if out['tag'] == 'vpn')
+        assert outbounds['vpn']['protocol'] == transport
+        assert outbounds['dns-out']['streamSettings']['sockopt']['dialerProxy'] == 'direct'
+        dns_out = outbounds['dns-out']['settings']
+        assert dns_out['rewriteAddress'] == profile['dns']['servers'][0]['address']
+        assert dns_out['rewritePort'] == 53
+        rules = profile['routing']['rules']
+        assert [rule['outboundTag'] for rule in rules if rule.get('port') == '53'] == ['dns-out']
+        domains = [d for rule in rules if rule['outboundTag'] == 'vpn' for d in rule.get('domain', [])]
+        assert 'domain:selected.example.org' in domains
+        assert profile['dns']['disableFallbackIfMatch']
+        for server in profile['dns']['servers']:
+            route = next(rule for rule in rules if rule.get('inboundTag') == [server['tag']])
+            if 'domains' in server:
+                assert route['outboundTag'] == 'vpn' and server['domains'] == domains and server['skipFallback']
+            else:
+                assert route['outboundTag'] == 'direct'
+        queries = outbounds['dns-out']['settings']['rules']
+        assert [(rule['qType'], rule['action']) for rule in queries if 'qType' in rule] == [
+            ('1,28', 'hijack'), ('64,65', 'return')]
+        assert all(rule['domain'] == domains for rule in queries[:-1])
+        assert queries[-2]['rCode'] == 5 and queries[-1] == {'action': 'direct'}
+    assert client.get(urls[2], headers=headers).data == initial[2].data
+    assert not happ_split_dns.enabled_for({**wireguard.get_device(PILOT), 'safe_internet': True})
+    marker.write_bytes(identity.encode() + b'\nextra')
+    assert client.get(urls[0], headers=headers).data == initial[0].data
+
+
 def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch):
     from wg_panel import happ_runtime, happ_subscription_profiles
     from test_happ_transports import VLESS
