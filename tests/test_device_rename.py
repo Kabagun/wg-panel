@@ -216,6 +216,15 @@ def test_duplicate_form_labels_are_invalid(runtime):
     assert "display_label" not in traffic.load_device_meta()[CLASSIC]
 
 
+def test_rename_rejects_another_active_label_in_same_account(runtime):
+    client = browser()
+    revision, _ = editor(client, f"/device/{CLASSIC}")
+    response = rename(client, CLASSIC, revision, "PILOT")
+    assert response.location.endswith("?rename=1")
+    assert t("device_name_taken", "en") in client.get(response.location).get_data(as_text=True)
+    assert "display_label" not in traffic.load_device_meta()[CLASSIC]
+
+
 def test_label_save_failure_leaves_existing_metadata_intact(runtime, monkeypatch):
     client = browser()
     path = f"/device/{CLASSIC}"

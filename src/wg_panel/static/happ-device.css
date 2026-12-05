@@ -46,7 +46,7 @@
   .app-body .happ-profile-actions :is(.secondary, .happ-profile-download) {
     display: flex; align-items: center; justify-content: center; align-self: stretch; gap: 6px;
     min-height: 44px; padding: 6px; border: 1px solid var(--line); border-radius: 8px;
-    color: var(--ink); background: white; font-size: 14px; font-weight: 500; line-height: 1.3;
+    color: var(--ink); background: var(--surface-raised); font-size: 14px; font-weight: 500; line-height: 1.3;
     text-align: center; text-decoration: none;
   }
   .happ-profile-actions :is(.secondary, .happ-profile-download):hover { border-color: var(--blue); }

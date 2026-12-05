@@ -72,15 +72,17 @@
       <span class="vpn-client-mark">{{ icon('shield' if selected_client == 'wireguard' else 'globe', 23) }}</span>
       <h2 id="vpn-selected-title">{{ 'WireGuard' if selected_client == 'wireguard' else 'Happ' }}</h2>
     </div>
-    <form method="post" action="{{ url_for('add_device') }}" class="form-stack">
+    <form method="post" action="{{ url_for('add_device') }}" class="form-stack"
+          data-create-device data-pending-label="{{ tr('picker_creating_device') }}">
       {{ csrf() }}<input type="hidden" name="client_app" value="{{ selected_client }}">
       <label for="device">{{ tr('ui_device_name') }}</label>
       <input id="device" name="device" pattern="[a-z0-9]([a-z0-9_\-]*[a-z0-9])?" maxlength="{{ device_name_limit }}"
              placeholder="my-phone" value="{{ request.form.get('device', '') }}" aria-describedby="name-help" title="{{ tr('picker_name_rule') }}"
              autocapitalize="none" spellcheck="false" required{% if selected_client == 'wireguard' %} autofocus{% endif %}>
       <p class="field-help" id="name-help">{{ tr('picker_name_hint') }}</p>
-      <button class="button primary" type="submit">{{ icon('plus', 18) }}{{ tr('picker_create_' ~ selected_client) }}</button>
+      <button class="button primary" type="submit">{{ icon('plus', 18) }}<span>{{ tr('picker_create_' ~ selected_client) }}</span></button>
     </form>
+    <p class="sr-only" role="status" data-create-device-status></p>
   </section>
   {% endif %}
 </div>

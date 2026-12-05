@@ -37,6 +37,7 @@ def runtime(monkeypatch, tmp_path):
     })
     state = SimpleNamespace(eligible={core.load_users()["operator"]["account_id"]},
                             public=False, calls=[], clients=clients,
+                            actual_create=happ_pilot.create_pilot_device,
                             actual_available=happ_pilot.available_for_user,
                             actual_public=happ_pilot.public_enabled)
     monkeypatch.setattr(happ_pilot, "available_for_user",
@@ -177,6 +178,8 @@ def test_second_step_preserves_selected_method_with_versioned_post_form(runtime,
     form, = [node for node in page.nodes if node["tag"] == "form"
              and node["attrs"].get("action") == "/add"]
     assert form["attrs"]["method"] == "post"
+    assert "data-create-device" in form["attrs"]
+    assert form["attrs"]["data-pending-label"] == t("picker_creating_device", lang)
     assert "picker_" not in form["text"]
     fields = {node["attrs"].get("name"): node["attrs"] for node in page.within(form)
               if node["tag"] == "input"}
@@ -192,6 +195,10 @@ def test_second_step_preserves_selected_method_with_versioned_post_form(runtime,
     assert fields["device"]["maxlength"] == "15"
     button, = [node for node in page.within(form) if node["tag"] == "button"]
     assert button["text"] == t(f"picker_create_{client_app}", lang)
+    assert "disabled" not in button["attrs"]
+    status, = [node for node in page.nodes if "data-create-device-status" in node["attrs"]]
+    assert status["attrs"]["role"] == "status" and status["text"] == ""
+    assert status not in page.within(form)
     assert page.with_class("back-link")[0]["attrs"]["href"] == "/add"
     assert not runtime.calls
 
@@ -318,6 +325,54 @@ def test_simultaneous_classic_posts_create_and_notify_once(runtime, monkeypatch)
     assert responses == [302, 302]
     assert creates == ["u5-alice-phone"]
     assert len(notices) == 1
+
+
+def test_existing_label_is_scoped_to_owner_and_resolves_after_rename(runtime, monkeypatch):
+    creates = _use_real_classic_creation(runtime, monkeypatch)
+    traffic.mutate_device_meta(lambda items: items["alice-classic"].update(display_label="iPhone"))
+    fields = {"csrf_token": "synthetic-csrf", "device": "iphone", "client_app": "wireguard"}
+    response = browser().post("/add", data=fields)
+    assert response.location.endswith("/device/alice-classic")
+    assert not creates
+    response = browser("operator").post("/add", data=fields)
+    assert response.location.endswith("/device/u8-operator-iphone")
+    assert creates == ["u8-operator-iphone"]
+
+
+def test_happ_explains_actual_quota(runtime, monkeypatch):
+    enable_member(runtime)
+    monkeypatch.setattr(happ_pilot, "create_pilot_device", runtime.actual_create)
+    monkeypatch.setattr(wireguard, "create_device", lambda *args, **kw: (False, "", "Device limit reached"))
+    response = browser().post("/add", data={"csrf_token": "synthetic-csrf", "device": "new", "client_app": "happ"})
+    assert t("flash_add_limit", "en").format(n=3) in response.get_data(as_text=True)
+
+
+def test_simultaneous_happ_submits_open_one_profile(runtime, monkeypatch):
+    enable_member(runtime)
+    created = []
+    def provision(owner, name):
+        created.append(name)
+        key = "u5-alice-" + name
+        (runtime.clients / (key + ".conf")).touch()
+        traffic.mutate_device_meta(lambda items: items.update({
+            key: {"owner": owner, "device": name, "happ_pilot": True},
+        }))
+        return True, key, ""
+
+    monkeypatch.setattr(happ_pilot, "create_pilot_device", provision)
+    start = Barrier(2)
+    def submit(client):
+        start.wait(timeout=5)
+        return client.post("/add", data={
+            "csrf_token": "synthetic-csrf", "device": "iphone", "client_app": "happ",
+        })
+
+    clients = [browser(), browser()]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(submit, clients))
+    assert created == ["iphone"]
+    assert all(r.status_code == 302 for r in responses)
+    assert {r.location for r in responses} == {"/device/u5-alice-iphone/happ", "/device/u5-alice-iphone"}
 
 
 def test_failed_creation_has_no_added_notice(runtime, monkeypatch):

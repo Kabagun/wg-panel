@@ -164,10 +164,11 @@ def get_all_devices(*, include_internal=False):
         return _get_all_devices(include_internal=include_internal)
 
 
-def _get_all_devices(*, include_internal=False):
+def _get_all_devices(*, include_internal=False, meta=None):
     from .happ_peers import is_internal
     infrastructure = assert_infrastructure_ready(wg_dir=WG_DIR)
-    meta = load_device_meta()
+    if meta is None:
+        meta = load_device_meta()
     result = []
     for wg_name, item in meta.items():
         if wg_name in infrastructure:
@@ -185,6 +186,18 @@ def _get_all_devices(*, include_internal=False):
 
 def get_user_devices(username):
     return [device for owner, device, _wg_name in get_all_devices() if owner == username]
+
+
+def find_device_by_label(username, label, *, exclude=None):
+    """Look up a visible device in its owner's namespace, including renamed devices."""
+    records = load_device_meta()
+    wanted = label.casefold()
+    for owner, name, wg_name in _get_all_devices(meta=records):
+        if owner == username and wg_name != exclude:
+            record = records[wg_name]
+            if not record.get("provisioning") and (record.get("display_label") or name).casefold() == wanted:
+                return wg_name
+    return None
 
 
 def client_name(username, device):

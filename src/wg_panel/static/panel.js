@@ -198,6 +198,32 @@ document.querySelectorAll("[data-auto-submit]").forEach((form) => {
     form.querySelector('[role="status"]').textContent = form.dataset.savingLabel;
   });
 });
+const deviceCreationForm = document.querySelector("[data-create-device]");
+if (deviceCreationForm) {
+  const submit = deviceCreationForm.querySelector('button[type="submit"]');
+  const label = submit.querySelector("span");
+  const status = document.querySelector("[data-create-device-status]");
+  const idleLabel = label.textContent;
+
+  deviceCreationForm.addEventListener("submit", (event) => {
+    if (submit.disabled) {
+      event.preventDefault();
+      return;
+    }
+    if (event.defaultPrevented) return;
+    submit.disabled = true;
+    deviceCreationForm.setAttribute("aria-busy", "true");
+    label.textContent = status.textContent = deviceCreationForm.dataset.pendingLabel;
+  });
+
+  window.addEventListener("pageshow", () => {
+    submit.disabled = false;
+    deviceCreationForm.removeAttribute("aria-busy");
+    label.textContent = idleLabel;
+    status.textContent = "";
+  });
+}
+
 // A back/forward cache restore must reconcile state instead of showing an old switch/config.
 window.addEventListener("pageshow", (event) => {
   if (event.persisted && document.querySelector("[data-device-policy]")) window.location.reload();

@@ -29,6 +29,7 @@ from ..wireguard import (
     client_name,
     create_device,
     delete_device_confirmed,
+    find_device_by_label,
     get_config,
     get_device,
     get_user_devices,
@@ -101,6 +102,10 @@ def add_device():
             # Classic creation is idempotent. Keep the existence snapshot in
             # the same lifecycle transaction so retries cannot notify twice.
             with _wireguard_lock:
+                existing = find_device_by_label(username, device)
+                if existing:
+                    flash(t("device_name_existing", _lang()), "ok")
+                    return redirect(url_for("view_device", wg_name=existing))
                 is_new = device not in get_user_devices(username)
                 if client_app == 'happ':
                     ok, wg_name, error = happ_pilot.create_pilot_device(username, device)
@@ -123,6 +128,8 @@ def add_device():
                                         else 'view_device', wg_name=wg_name))
             if error == "Device limit reached":
                 flash(t("flash_add_limit", _lang()).format(n=max_devices), "error")
+            elif client_app == 'happ':
+                flash(t("device_name_taken" if error == "already_exists" else "happ_create_failed", _lang()), "error")
             else:
                 flash(f"Failed to create device: {error}", "error")
 
@@ -221,6 +228,8 @@ def rename_device(wg_name):
         feedback = "device_rename_stale"
     elif label is None:
         feedback = "device_rename_invalid"
+    elif label != device_label(device) and find_device_by_label(device["owner"], label, exclude=wg_name):
+        feedback = "device_name_taken"
     else:
         try:
             if label != device_label(device):

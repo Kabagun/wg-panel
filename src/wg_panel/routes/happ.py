@@ -78,10 +78,14 @@ def happ_pilot_page():
         if not valid_new_device_name(name):
             flash(t('ui_name_hint', core._lang()), 'error')
         else:
-            ok, wg_name, _error = happ_pilot.create_pilot_device(session['user'], name)
+            ok, wg_name, error = happ_pilot.create_pilot_device(session['user'], name)
             if ok:
                 return redirect(url_for('view_happ_device', wg_name=wg_name), code=303)
-            flash(t('happ_create_failed', core._lang()), 'error')
+            if error == 'Device limit reached':
+                limit = core.load_users()[session['user']].get('max_devices', 3)
+                flash(t('flash_add_limit', core._lang()).format(n=limit), 'error')
+            else:
+                flash(t('device_name_taken' if error == 'already_exists' else 'happ_create_failed', core._lang()), 'error')
         return redirect(url_for('happ_pilot'), code=303)
     user = core.load_users()[session['user']]
     own = wireguard.get_user_devices(session['user'])

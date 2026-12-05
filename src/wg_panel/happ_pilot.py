@@ -192,11 +192,11 @@ def create_pilot_device(owner, name):
         user = core.load_users().get(owner, {})
         if not available_for_user(user):
             return False, '', 'unavailable'
-        if name in wireguard.get_user_devices(owner):
+        if name in wireguard.get_user_devices(owner) or wireguard.find_device_by_label(owner, name):
             return False, '', 'already_exists'
-        ok, wg_name, _error = wireguard.create_device(owner, name, happ=True)
+        ok, wg_name, error = wireguard.create_device(owner, name, happ=True)
         if not ok:
-            return False, '', 'provision_failed'
+            return False, '', error if error == 'Device limit reached' else 'provision_failed'
         try:
             def mark(meta):
                 device = meta.get(wg_name, {})

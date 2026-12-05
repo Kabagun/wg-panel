@@ -219,6 +219,34 @@ html:has(.vpn-picker-workspace) {
   margin: 6px 0 16px;
 }
 
+[data-create-device][aria-busy="true"] button[type=submit] {
+  opacity: 1;
+}
+
+[data-create-device][aria-busy="true"] button[type=submit] > svg {
+  display: none;
+}
+
+[data-create-device][aria-busy="true"] button[type=submit]::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-create-device][aria-busy="true"] button[type=submit]::before {
+    animation: vpn-create-spin .75s linear infinite;
+  }
+}
+
+@keyframes vpn-create-spin {
+  to { transform: rotate(1turn); }
+}
+
 @container member-page (min-width: 500px) {
   .vpn-picker-pair {
     grid-template-columns: repeat(2, minmax(0, 1fr));
