@@ -61,6 +61,9 @@ device and its existing token.
 
 With both policies enabled, Smart resolves listed domains through the VPN and
 other names directly. The regional and full VPN modes resolve through the VPN.
+When an app connects to a known IP, all three modes check explicit routing
+rules and then use the mode's default route for that IP. A hostname-only
+connection can still use DNS to match a country or network rule.
 All three modes use IPv4 for destinations handled by Happ, including cached
 literal addresses, and block detected QUIC. The archived family profiles keep
 their dedicated resolver. Updated profiles take effect on subscription refresh

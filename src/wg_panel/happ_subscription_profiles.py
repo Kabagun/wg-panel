@@ -109,15 +109,16 @@ def _with_wireguard(profile, device, mode, rules):
     return wireguard
 
 
-def _apply_standard_routes(profile, mode):
+def _apply_standard_routes(profile):
     _keep_client_resolved_routes(profile)
     _apply_default_network_settings(profile)
-    if mode == "custom":
-        # Match the TUN's original IP before a second lookup of a sniffed name.
-        # Hostname-only requests still reach DNS for IP-based routing.
-        profile["routing"]["rules"].append({
-            "type": "field", "ip": ["0.0.0.0/0", "::/0"], "outboundTag": "direct",
-        })
+    # Finish routing a known destination before IPIfNonMatch looks up its sniffed
+    # name again. A hostname-only request can still resolve for country/IP rules.
+    profile["routing"]["rules"].append({
+        "type": "field",
+        "ip": ["0.0.0.0/0", "::/0"],
+        "outboundTag": profile["outbounds"][0]["tag"],
+    })
 
 
 def configure_fallback_network(device, mode, config):
@@ -132,7 +133,7 @@ def configure_fallback_network(device, mode, config):
         profile_mode = _MODE_BY_LABEL.get(profile["remarks"]) if mode == "bundle" else mode
         if profile_mode and (ipv4_only or (split_dns and profile_mode == "custom")):
             upstreams = profile["dns"]["servers"]
-            _apply_standard_routes(profile, profile_mode)
+            _apply_standard_routes(profile)
             split = split_dns and profile_mode == "custom"
             happ_split_dns.configure(profile, upstreams if split else profile["dns"]["servers"],
                                      split=split, ipv4_only=ipv4_only)
@@ -189,7 +190,7 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
         for mode in _MODE_ORDER:
             vless = deepcopy(sources[mode])
             if not device["safe_internet"]:
-                _apply_standard_routes(vless, mode)
+                _apply_standard_routes(vless)
             label, description = _LABELS[mode]
             vless["remarks"] = label
             vless.setdefault("meta", {})["serverDescription"] = description

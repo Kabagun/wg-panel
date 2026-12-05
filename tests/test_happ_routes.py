@@ -382,11 +382,16 @@ def test_vless_bundle_pairs_wireguard_with_default_network_settings(runtime, mon
                    for rule in rules[:-1])
         assert any(rule.get('domain') == ['domain:ai.example.org'] and rule['outboundTag'] == 'vpn'
                    for rule in rules[:-1])
+    vpn_fallback = {**numeric_fallback, 'outboundTag': 'vpn'}
     for profile in bundle[2:]:
-        assert numeric_fallback not in profile['routing']['rules']
+        rules = profile['routing']['rules']
+        assert rules[-1] == vpn_fallback and rules.count(vpn_fallback) == 1
+        assert numeric_fallback not in rules
+        assert any('192.168.0.0/16' in rule.get('ip', []) and rule['outboundTag'] == 'direct'
+                   for rule in rules[:-1])
     for profile in bundle[2:4]:
         assert any(rule.get('ip') == ['geoip:by', 'geoip:ru'] and rule['outboundTag'] == 'direct'
-                   for rule in profile['routing']['rules'])
+                   for rule in profile['routing']['rules'][:-1])
     routing = json.loads(base64.b64decode(
         response.headers['routing'].removeprefix('happ://routing/onadd/')))
     assert routing['RemoteDNSIP'] == routing['DomesticDNSIP'] == '1.1.1.1'
@@ -623,6 +628,11 @@ def test_global_network_policy_reaches_regular_accounts_and_downloads(
         assert profile['dns']['queryStrategy'] == 'UseIPv4'
         assert {'type':'field', 'ip':['::/0'], 'outboundTag':'block'} in profile['routing']['rules']
         assert profile['routing']['domainStrategy'] == 'IPIfNonMatch'
+        default = 'direct' if mode == 'custom' else 'vpn'
+        assert profile['outbounds'][0]['tag'] == default
+        assert profile['routing']['rules'][-1] == {
+            'type': 'field', 'ip': ['0.0.0.0/0', '::/0'], 'outboundTag': default,
+        }
         assert profile == browser(OTHER).get(f'/device/{FOREIGN}/happ/{mode}/download', headers=headers).get_json()
 
 
