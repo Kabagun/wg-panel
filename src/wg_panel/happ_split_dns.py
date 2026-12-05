@@ -1,4 +1,4 @@
-"""Account-scoped DNS routing and address-family policy for Happ profiles."""
+"""DNS routing and address-family rollout for ordinary Happ profiles."""
 
 import re
 from ipaddress import ip_interface
@@ -12,16 +12,18 @@ IPV4_ACCOUNT_MARKER = "happ_ipv4_account"
 
 
 def enabled_for(device, marker_name=ACCOUNT_MARKER):
-    """Bind each opt-in to the immutable account, including its existing devices."""
+    """Each policy can target one immutable account or all ordinary subscriptions."""
     if device["safe_internet"]:
         return False
     try:
         with (Path(core.DATA_DIR) / marker_name).open("rb") as marker:
-            target = re.fullmatch(rb"([0-9a-f]{64})(?:\r?\n)?", marker.read(67))
+            target = re.fullmatch(rb"(all|[0-9a-f]{64})(?:\r?\n)?", marker.read(67))
     except OSError:
         return False
     if target is None:
         return False
+    if target[1] == b"all":
+        return True
     owner = core.load_users().get(device["owner"], {})
     return owner.get("account_id") == target[1].decode("ascii")
 

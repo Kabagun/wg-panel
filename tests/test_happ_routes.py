@@ -578,6 +578,67 @@ def test_account_ipv4_uses_existing_modes_and_keeps_dns_routes(runtime, monkeypa
     assert client.get(urls[0], headers=headers).data == before[0].data
 
 
+@pytest.mark.parametrize(('platform', 'source_transport', 'expected_transport'), [
+    ('Windows', 'vless-reality', 'wireguard'), ('iOS', 'vless-reality', 'vless'),
+    ('Android', 'hysteria2', 'vless'), ('Windows', 'wireguard', 'wireguard'),
+])
+def test_global_network_policy_reaches_regular_accounts_and_downloads(
+        runtime, monkeypatch, platform, source_transport, expected_transport):
+    from test_happ_transports import HYS, VLESS
+
+    from wg_panel import happ_runtime, happ_split_dns
+
+    users = core.load_users()
+    users[OTHER]['role'] = 'user'
+    core.save_users(users)
+    if source_transport != 'wireguard':
+        monkeypatch.setattr(happ_runtime, 'settings', lambda: {'client_transport': source_transport})
+        monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
+            {'id': source_transport, 'title': source_transport, 'available': True}])
+        monkeypatch.setattr(happ_runtime, 'client_settings',
+                            lambda _device, kind: {'vless-reality': VLESS, 'hysteria2': HYS, 'wireguard': {}}[kind])
+    happ_pilot.save_rules(users[OTHER]['account_id'], 'listed.example.org', 0)
+    for marker in (happ_split_dns.ACCOUNT_MARKER, happ_split_dns.IPV4_ACCOUNT_MARKER):
+        (runtime.data / marker).write_bytes(b'all\r\n')
+    url = subscription(FOREIGN, 'bundle')
+    client = browser(None)
+    headers = {'User-Agent': f'Happ/4.8.14/{platform}'}
+    assert client.get(url, headers=headers).status_code == 404
+    monkeypatch.setitem(app.config, 'HAPP_ROLLOUT_ENABLED', True)
+    bundle = client.get(url, headers=headers)
+    assert bundle.status_code == 200 and len(bundle.get_json()) == 3
+    assert browser(OTHER).get(f'/device/{FOREIGN}/happ/bundle/download', headers=headers).get_json() == bundle.get_json()
+    for profile in bundle.get_json():
+        smart = 'Умный' in profile['remarks']
+        outs = {o['tag']: o for o in profile['outbounds']}
+        assert outs['vpn']['protocol'] == expected_transport
+        assert outs['vpn']['targetStrategy'] == 'ForceIPv4'
+        assert outs['dns-out']['streamSettings']['sockopt']['dialerProxy'] == ('direct' if smart else 'vpn')
+        assert [s['domains'] for s in profile['dns']['servers'] if 'domains' in s] == (
+            [['domain:listed.example.org']] * 2 if smart else [])
+    for mode in MODES:
+        single = client.get(subscription(FOREIGN, mode), headers=headers)
+        assert single.status_code == 200
+        profile = single.get_json()
+        assert profile['dns']['queryStrategy'] == 'UseIPv4'
+        assert {'type':'field', 'ip':['::/0'], 'outboundTag':'block'} in profile['routing']['rules']
+        assert profile['routing']['domainStrategy'] == 'IPIfNonMatch'
+        assert profile == browser(OTHER).get(f'/device/{FOREIGN}/happ/{mode}/download', headers=headers).get_json()
+
+
+def test_global_selector_preserves_family_dns_and_requires_an_exact_value(runtime):
+    from wg_panel import happ_split_dns
+
+    device = wireguard.get_device(PILOT)
+    for name in (happ_split_dns.ACCOUNT_MARKER, happ_split_dns.IPV4_ACCOUNT_MARKER):
+        marker = runtime.data / name
+        marker.write_bytes(b'all\n')
+        assert happ_split_dns.enabled_for(device, name)
+        assert not happ_split_dns.enabled_for({**device, 'safe_internet': True}, name)
+        marker.write_bytes(b'all\nextra')
+        assert not happ_split_dns.enabled_for(device, name)
+
+
 def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch):
     from wg_panel import happ_runtime, happ_subscription_profiles
     from test_happ_transports import VLESS

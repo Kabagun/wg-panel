@@ -51,3 +51,17 @@ or through the subscription's refresh button. Credentials, routing rules, DNS
 settings and tunnel settings remain identical.
 
 Reference: [Happ application management](https://github.com/HappDev/happ_su/blob/main/dev-docs/app-management.md).
+
+## Network policy for ordinary profiles
+
+The private data files `happ_split_dns_account` and `happ_ipv4_account` independently
+accept one immutable account ID or the single line `all`. A missing or invalid
+selector disables its policy. The public subscription still requires an entitled
+device and its existing token.
+
+With both policies enabled, Smart resolves listed domains through the VPN and
+other names directly. The regional and full VPN modes resolve through the VPN.
+All three modes use IPv4 for destinations handled by Happ, including cached
+literal addresses, and block detected QUIC. The archived family profiles keep
+their dedicated resolver. Updated profiles take effect on subscription refresh
+and reconnect.

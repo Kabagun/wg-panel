@@ -11,6 +11,7 @@ from . import core, happ_pilot, happ_split_dns
 from .happ_subscription_info import server_profile_label
 
 _MODE_ORDER = ("custom", "by-ru-direct", "all")
+_MODE_BY_LABEL = {server_profile_label(mode): mode for mode in _MODE_ORDER}
 _LABELS = {
     "custom": ("🇫🇮 🧠 Умный VPN", "Сайты из списка через VPN"),
     "by-ru-direct": ("🇫🇮 🏡 РБ/РФ напрямую", "Остальной интернет через VPN"),
@@ -108,6 +109,37 @@ def _with_wireguard(profile, device, mode, rules):
     return wireguard
 
 
+def _apply_standard_routes(profile, mode):
+    _keep_client_resolved_routes(profile)
+    _apply_default_network_settings(profile)
+    if mode == "custom":
+        # Match the TUN's original IP before a second lookup of a sniffed name.
+        # Hostname-only requests still reach DNS for IP-based routing.
+        profile["routing"]["rules"].append({
+            "type": "field", "ip": ["0.0.0.0/0", "::/0"], "outboundTag": "direct",
+        })
+
+
+def configure_fallback_network(device, mode, config):
+    """Apply active policies to single downloads and ordinary non-REALITY bundles."""
+    split_dns = happ_split_dns.enabled_for(device)
+    ipv4_only = happ_split_dns.enabled_for(device, happ_split_dns.IPV4_ACCOUNT_MARKER)
+    if not (split_dns or ipv4_only):
+        return False
+    profiles = config if mode == "bundle" else [config]
+    changed = False
+    for profile in profiles:
+        profile_mode = _MODE_BY_LABEL.get(profile["remarks"]) if mode == "bundle" else mode
+        if profile_mode and (ipv4_only or (split_dns and profile_mode == "custom")):
+            upstreams = profile["dns"]["servers"]
+            _apply_standard_routes(profile, profile_mode)
+            split = split_dns and profile_mode == "custom"
+            happ_split_dns.configure(profile, upstreams if split else profile["dns"]["servers"],
+                                     split=split, ipv4_only=ipv4_only)
+            changed = True
+    return changed
+
+
 def _smart_test_profiles(device, source, rules, first_profile, *, split_dns):
     xray = deepcopy(source)
     _keep_client_resolved_routes(xray)
@@ -140,10 +172,9 @@ def _smart_test_profiles(device, source, rules, first_profile, *, split_dns):
 
 def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, transport=None):
     """Build the standard modes from the VLESS configuration and WireGuard peers."""
-    names = {server_profile_label(mode): mode for mode in _MODE_ORDER}
     sources = {
-        names[profile["remarks"]]: profile for profile in configs
-        if profile["remarks"] in names and _is_reality(profile)
+        _MODE_BY_LABEL[profile["remarks"]]: profile for profile in configs
+        if profile["remarks"] in _MODE_BY_LABEL and _is_reality(profile)
     }
     if len(sources) != len(_MODE_ORDER):
         return None
@@ -158,14 +189,7 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
         for mode in _MODE_ORDER:
             vless = deepcopy(sources[mode])
             if not device["safe_internet"]:
-                _keep_client_resolved_routes(vless)
-                _apply_default_network_settings(vless)
-                if mode == "custom":
-                    # Match the TUN's original IP before IPIfNonMatch resolves a
-                    # sniffed hostname again. Hostname-only requests still reach DNS.
-                    vless["routing"]["rules"].append({
-                        "type": "field", "ip": ["0.0.0.0/0", "::/0"], "outboundTag": "direct",
-                    })
+                _apply_standard_routes(vless, mode)
             label, description = _LABELS[mode]
             vless["remarks"] = label
             vless.setdefault("meta", {})["serverDescription"] = description

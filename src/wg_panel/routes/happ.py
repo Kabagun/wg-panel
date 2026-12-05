@@ -139,7 +139,10 @@ def _response(device, mode, rules):
     from ..happ_runtime import settings
     from ..happ_subscription_info import subscription_title
     from ..happ_subscription_profiles import (
-        default_routing_header, standard_profiles, xray_dns_trial_first_profile,
+        configure_fallback_network,
+        default_routing_header,
+        standard_profiles,
+        xray_dns_trial_first_profile,
     )
     client = re.match(r'^Happ/[^/\s]+/(Windows|iOS|Android)(?:/|$)', request.user_agent.string, re.I)
     platform = client[1].lower() if client else None
@@ -152,6 +155,7 @@ def _response(device, mode, rules):
                if comparison else happ_pilot.routing_header(device, mode, config))
     geosite_trial = None
     trial_first_profile = None
+    standard = None
     if mode == 'bundle' and comparison is None:
         config, geosite_trial = append_profile(device, config, rules)
         first_profile = xray_dns_trial_first_profile(device) if platform != 'windows' else None
@@ -169,6 +173,8 @@ def _response(device, mode, rules):
                                              for profile in config for out in profile['outbounds']):
             config = happ_pilot.exported_bundle(device, rules, transport=transport)
             routing = happ_pilot.routing_header(device, mode, config)
+    if comparison is None and standard is None and configure_fallback_network(device, mode, config):
+        routing = default_routing_header(routing)
     response = Response(json.dumps(config, ensure_ascii=False, indent=2),
                         content_type='application/json; charset=utf-8')
     response.headers.set('Content-Disposition', 'attachment',
