@@ -467,6 +467,11 @@ def test_smart_split_dns_updates_only_existing_smart_profile(runtime, monkeypatc
         assert dns_out['rewritePort'] == 53
         rules = profile['routing']['rules']
         assert [rule['outboundTag'] for rule in rules if rule.get('port') == '53'] == ['dns-out']
+        numeric_fallback = {'type': 'field', 'ip': ['0.0.0.0/0', '::/0'], 'outboundTag': 'direct'}
+        if profile['routing']['domainStrategy'] == 'IPIfNonMatch':
+            assert rules[-1] == numeric_fallback
+        else:
+            assert numeric_fallback not in rules
         domains = [d for rule in rules if rule['outboundTag'] == 'vpn' for d in rule.get('domain', [])]
         assert 'domain:selected.example.org' in domains
         assert profile['dns']['disableFallbackIfMatch']
@@ -474,17 +479,39 @@ def test_smart_split_dns_updates_only_existing_smart_profile(runtime, monkeypatc
             route = next(rule for rule in rules if rule.get('inboundTag') == [server['tag']])
             if 'domains' in server:
                 assert route['outboundTag'] == 'vpn' and server['domains'] == domains and server['skipFallback']
+                assert server.get('queryStrategy') == ('UseIPv4' if transport == 'wireguard' else None)
             else:
                 assert route['outboundTag'] == 'direct'
+                assert 'queryStrategy' not in server
         queries = outbounds['dns-out']['settings']['rules']
+        address_types, empty_types = ('1', '28,64,65') if transport == 'wireguard' else ('1,28', '64,65')
         assert [(rule['qType'], rule['action']) for rule in queries if 'qType' in rule] == [
-            ('1,28', 'hijack'), ('64,65', 'return')]
+            (address_types, 'hijack'), (empty_types, 'return')]
+        assert queries[1]['rCode'] == 0
         assert all(rule['domain'] == domains for rule in queries[:-1])
         assert queries[-2]['rCode'] == 5 and queries[-1] == {'action': 'direct'}
     assert client.get(urls[2], headers=headers).data == initial[2].data
     assert not happ_split_dns.enabled_for({**wireguard.get_device(PILOT), 'safe_internet': True})
     marker.write_bytes(identity.encode() + b'\nextra')
     assert client.get(urls[0], headers=headers).data == initial[0].data
+
+
+def test_smart_split_dns_keeps_aaaa_for_dual_stack_wireguard():
+    from wg_panel import happ_split_dns
+
+    domains = ['domain:selected.example.org']
+    profile = {
+        'outbounds': [{'tag': 'vpn', 'protocol': 'wireguard', 'settings': {
+            'address': ['192.0.2.2/32', '2001:db8::2/128'],
+        }}],
+        'routing': {'domainStrategy': 'IPIfNonMatch', 'rules': [
+            {'type': 'field', 'domain': domains, 'outboundTag': 'vpn'},
+        ]},
+    }
+    happ_split_dns.configure(profile, ['192.0.2.53'])
+    dns_out = next(out for out in profile['outbounds'] if out['tag'] == 'dns-out')
+    assert dns_out['settings']['rules'][0] == {'domain': domains, 'qType': '1,28', 'action': 'hijack'}
+    assert all('queryStrategy' not in server for server in profile['dns']['servers'])
 
 
 def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch):

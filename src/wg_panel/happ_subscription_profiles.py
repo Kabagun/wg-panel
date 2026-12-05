@@ -159,17 +159,20 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
             if not device["safe_internet"]:
                 _keep_client_resolved_routes(vless)
                 _apply_default_network_settings(vless)
-            if split_dns and mode == "custom":
-                happ_split_dns.configure(vless, sources[mode]["dns"]["servers"])
             label, description = _LABELS[mode]
             vless["remarks"] = label
             vless.setdefault("meta", {})["serverDescription"] = description
+            mode_profiles = []
             if transport != "wireguard":
-                profiles.append(vless)
+                mode_profiles.append(vless)
             if transport != "vless-reality":
                 wireguard = _with_wireguard(vless, device, mode, rules)
                 wireguard["remarks"] = label if transport == "wireguard" else label + " · WireGuard"
-                profiles.append(wireguard)
+                mode_profiles.append(wireguard)
+            if split_dns and mode == "custom":
+                for profile in mode_profiles:
+                    happ_split_dns.configure(profile, sources[mode]["dns"]["servers"])
+            profiles.extend(mode_profiles)
     return profiles
 
 

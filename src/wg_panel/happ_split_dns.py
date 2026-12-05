@@ -1,6 +1,7 @@
 """Account-scoped split DNS for existing Happ Smart VPN profiles."""
 
 import re
+from ipaddress import ip_interface
 from pathlib import Path
 
 from . import core
@@ -36,10 +37,14 @@ def configure(profile, upstreams):
         for server in upstreams
     ]
     vpn_dns, direct_dns = "split-dns-vpn", "split-dns-direct"
-    servers = [
-        {"address": address, "domains": domains, "skipFallback": True, "tag": vpn_dns}
-        for address in addresses if domains
-    ]
+    vpn = next(out for out in profile["outbounds"] if out["tag"] == "vpn")
+    tunnel_addresses = vpn["settings"].get("address", ()) if vpn["protocol"] == "wireguard" else ()
+    ipv4_only = bool(tunnel_addresses) and all(ip_interface(ip).version == 4 for ip in tunnel_addresses)
+    vpn_server = {"domains": domains, "skipFallback": True, "tag": vpn_dns}
+    if ipv4_only:
+        # A WireGuard interface without an IPv6 source cannot dial a literal AAAA result.
+        vpn_server["queryStrategy"] = "UseIPv4"
+    servers = [{"address": address, **vpn_server} for address in addresses if domains]
     servers.extend({"address": address, "tag": direct_dns} for address in addresses)
     old_dns_tag = profile.get("dns", {}).get("tag")
     profile["dns"] = {
@@ -50,9 +55,11 @@ def configure(profile, upstreams):
     # including HTTPS/TXT. Never send auxiliary queries for listed names outside the VPN.
     query_rules = []
     if domains:
+        address_types = "1" if ipv4_only else "1,28"
+        empty_types = "28,64,65" if ipv4_only else "64,65"
         query_rules = [
-            {"domain": domains, "qType": "1,28", "action": "hijack"},
-            {"domain": domains, "qType": "64,65", "action": "return", "rCode": 0},
+            {"domain": domains, "qType": address_types, "action": "hijack"},
+            {"domain": domains, "qType": empty_types, "action": "return", "rCode": 0},
             {"domain": domains, "action": "return", "rCode": 5},
         ]
     query_rules.append({"action": "direct"})
@@ -70,3 +77,10 @@ def configure(profile, upstreams):
         *[rule for rule in rules if rule.get("inboundTag") != [old_dns_tag]
           and not (rule.get("port") == "53" and rule["outboundTag"] in ("dns-out", "vpn"))],
     ]
+    if profile["routing"]["domainStrategy"] == "IPIfNonMatch":
+        # A TUN socket already has a destination. Finish its first routing pass
+        # before another DNS answer can change the route. A hostname-only request
+        # still reaches IPIfNonMatch's DNS pass and can match an earlier IP rule.
+        profile["routing"]["rules"].append({
+            "type": "field", "ip": ["0.0.0.0/0", "::/0"], "outboundTag": "direct",
+        })
