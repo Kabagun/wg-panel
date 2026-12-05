@@ -521,6 +521,63 @@ def test_smart_split_dns_keeps_aaaa_for_dual_stack_wireguard():
     assert all('queryStrategy' not in server for server in profile['dns']['servers'])
 
 
+@pytest.mark.parametrize('platform', ['Windows', 'iOS', 'Android'])
+def test_account_ipv4_uses_existing_modes_and_keeps_dns_routes(runtime, monkeypatch, platform):
+    from test_happ_transports import VLESS
+
+    from wg_panel import happ_runtime, happ_split_dns
+
+    monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
+        {'id': 'vless-reality', 'title': 'VLESS', 'available': True}])
+    monkeypatch.setattr(happ_runtime, 'client_settings',
+                        lambda _device, selected: VLESS if selected == 'vless-reality' else {})
+    identity = core.load_users()[ADMIN]['account_id']
+    happ_pilot.save_rules(identity, 'selected.example.org\n192.0.2.0/24', 0)
+    (runtime.data / happ_split_dns.ACCOUNT_MARKER).write_text(identity)
+    client = browser(None)
+    headers = {'User-Agent': f'Happ/4.8.14/{platform}'}
+    urls = [subscription(device, 'bundle') for device in (PILOT, SECOND, FOREIGN)]
+    before = [client.get(url, headers=headers) for url in urls]
+    opt_in = runtime.data / happ_split_dns.IPV4_ACCOUNT_MARKER
+    opt_in.write_text(identity + '\n')
+    for url, previous in zip(urls[:2], before[:2], strict=True):
+        response = client.get(url, headers=headers)
+        assert response.status_code == previous.status_code == 200
+        assert response.headers['routing'] == previous.headers['routing']
+        profiles = response.get_json()
+        assert len(profiles) == 3
+        for index, (old, profile) in enumerate(zip(previous.get_json(), profiles, strict=True)):
+            assert profile['remarks'] == old['remarks'] and profile['inbounds'] == old['inbounds']
+            assert profile['outbounds'][0]['tag'] == old['outbounds'][0]['tag']
+            outs = {out['tag']: out for out in profile['outbounds']}
+            old_vpn = next(out for out in old['outbounds'] if out['tag'] == 'vpn')
+            assert outs['vpn'] == {**old_vpn, 'targetStrategy': 'ForceIPv4'}
+            assert outs['direct']['settings']['domainStrategy'] == 'ForceIPv4'
+            assert profile['dns']['queryStrategy'] == 'UseIPv4'
+            dns_out = outs['dns-out']
+            fallback = 'direct' if index == 0 else 'vpn'
+            assert dns_out['streamSettings']['sockopt']['dialerProxy'] == fallback
+            query_rules = dns_out['settings']['rules']
+            assert query_rules[0] == {'qType': '28,64,65,255', 'action': 'return', 'rCode': 0}
+            assert query_rules[1]['action'] == 'hijack' and query_rules[1]['qType'] == '1'
+            assert ('domain' in query_rules[1]) == (index == 0)
+            assert query_rules[-1] == {'action': 'direct'}
+            rules = profile['routing']['rules']
+            routes = {r['inboundTag'][0]: r['outboundTag'] for r in rules if 'inboundTag' in r}
+            for server in profile['dns']['servers']:
+                assert routes[server['tag']] == ('vpn' if 'domains' in server else fallback)
+            guard = rules.index({'type': 'field', 'ip': ['::/0'], 'outboundTag': 'block'})
+            assert rules[guard - 1] == {'type': 'field', 'network': 'tcp,udp',
+                                        'port': '53', 'outboundTag': 'dns-out'}
+            assert rules[guard + 1:] == [r for r in old['routing']['rules']
+                                         if 'inboundTag' not in r and r.get('port') != '53']
+    assert client.get(urls[2], headers=headers).data == before[2].data
+    assert not happ_split_dns.enabled_for({**wireguard.get_device(PILOT), 'safe_internet': True},
+                                          happ_split_dns.IPV4_ACCOUNT_MARKER)
+    opt_in.unlink()
+    assert client.get(urls[0], headers=headers).data == before[0].data
+
+
 def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch):
     from wg_panel import happ_runtime, happ_subscription_profiles
     from test_happ_transports import VLESS

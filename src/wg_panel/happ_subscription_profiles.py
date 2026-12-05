@@ -150,6 +150,7 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
 
     profiles = []
     split_dns = happ_split_dns.enabled_for(device)
+    ipv4_only = happ_split_dns.enabled_for(device, happ_split_dns.IPV4_ACCOUNT_MARKER)
     with core._wireguard_lock:
         if dns_trial_first_profile and not device["safe_internet"]:
             return _smart_test_profiles(device, sources["custom"], rules, dns_trial_first_profile,
@@ -175,9 +176,11 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
                 wireguard = _with_wireguard(vless, device, mode, rules)
                 wireguard["remarks"] = label if transport == "wireguard" else label + " · WireGuard"
                 mode_profiles.append(wireguard)
-            if split_dns and mode == "custom":
+            split = split_dns and mode == "custom"
+            if split or ipv4_only:
                 for profile in mode_profiles:
-                    happ_split_dns.configure(profile, sources[mode]["dns"]["servers"])
+                    upstreams = sources[mode]["dns"]["servers"] if split else profile["dns"]["servers"]
+                    happ_split_dns.configure(profile, upstreams, split=split, ipv4_only=ipv4_only)
             profiles.extend(mode_profiles)
     return profiles
 
