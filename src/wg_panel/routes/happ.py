@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from flask import Response, abort, flash, redirect, request, session, url_for
 
 from werkzeug.exceptions import NotFound
+from ..device_plans import DEFAULT_DEVICE_LIMIT
 from ..device_labels import MAX_DEVICE_LABEL_LENGTH, device_label, valid_new_device_name, validate_device_label
 from .. import core, happ_pilot, wireguard
 from ..account_policy import family_protection_enabled
@@ -82,7 +83,7 @@ def happ_pilot_page():
             if ok:
                 return redirect(url_for('view_happ_device', wg_name=wg_name), code=303)
             if error == 'Device limit reached':
-                limit = core.load_users()[session['user']].get('max_devices', 3)
+                limit = core.load_users()[session['user']].get('max_devices', DEFAULT_DEVICE_LIMIT)
                 flash(t('flash_add_limit', core._lang()).format(n=limit), 'error')
             else:
                 flash(t('device_name_taken' if error == 'already_exists' else 'happ_create_failed', core._lang()), 'error')
@@ -94,7 +95,7 @@ def happ_pilot_page():
         device = wireguard.get_device(wireguard.client_name(session['user'], name))
         if happ_pilot.is_pilot_device(device):
             devices.append(device)
-    limit = user.get('max_devices', 3)
+    limit = user.get('max_devices', DEFAULT_DEVICE_LIMIT)
     return render_page('happ_pilot.html', 'happ_title', devices=devices, max_devices=limit,
                        device_name_limit=MAX_DEVICE_LABEL_LENGTH,
                        can_add=not user.get('paused') and (limit == -1 or len(own) < limit))

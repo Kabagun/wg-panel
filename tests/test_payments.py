@@ -8,9 +8,10 @@ from wg_panel import payments
 def test_payment_price_matrix_and_username_validation():
     assert payments.payment_price(1) == 5
     assert payments.payment_price(3) == 5
-    assert payments.payment_price(4) == 7
-    assert payments.payment_price(5) == 7
-    assert payments.payment_price(-1) == 15
+    assert payments.payment_price(4) == 5
+    assert payments.payment_price(5) == 8
+    assert payments.payment_price(8) == 8
+    assert payments.payment_price(-1) == 12
     assert payments.payment_price(6) is None
     assert payments.normalize_telegram_username("@Working_User") == "working_user"
     assert payments.normalize_telegram_username("bad-name") == ""

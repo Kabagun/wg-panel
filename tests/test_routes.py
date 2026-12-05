@@ -372,7 +372,7 @@ def test_registration_notification_has_clickable_telegram_contact(monkeypatch):
     )
     buttons = sent[0][1]
     assert buttons[-1][0]["url"] == "https://t.me/working_user"
-    assert buttons[0][0]["callback_data"] == "approve:approval-token:3"
+    assert buttons[0][0]["callback_data"] == "approve:approval-token:4"
 
 
 def test_legacy_login_rehashes_password_and_stores_session_version(runtime):
@@ -434,6 +434,20 @@ def test_password_reset_revokes_existing_sessions(runtime):
     assert core.verify_password("new-password-123", updated["password_hash"])[0]
 
 
+def test_startup_upgrades_existing_device_limits_once(runtime):
+    core.save_users({
+        "admin": user_record(role="admin", limit=-1),
+        "first": user_record(limit=3), "second": user_record(limit=5),
+        "custom": user_record(limit=2),
+    })
+    old = core.load_users()
+    core.ensure_admin()
+    core.ensure_admin()
+    old["first"]["max_devices"] = 4
+    old["second"]["max_devices"] = 8
+    assert core.load_users() == old
+
+
 def test_admin_can_enable_priced_payment_settings(runtime):
     core.save_users(
         {
@@ -448,14 +462,14 @@ def test_admin_can_enable_priced_payment_settings(runtime):
         data={
             "csrf_token": token,
             "telegram_username": "@Working_User",
-            "max_devices": "5",
+            "max_devices": "8",
             "payment_day": "31",
             "payment_enabled": "on",
         },
     )
     assert response.status_code == 302
     alice = core.load_users()["alice"]
-    assert alice["max_devices"] == 5
+    assert alice["max_devices"] == 8
     assert alice["telegram_username"] == "working_user"
     assert alice["payment_enabled"] is True
     assert alice["payment_day"] == 31

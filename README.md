@@ -396,8 +396,8 @@ failures do not block registration.
 Payment reminders are administrator-only. The configured day is a permanent
 monthly anchor: a day that is absent from a short month uses that month's last
 day, then returns to the original day in the next month. Prices are derived
-from the configured device limit: 1–3 devices cost 5 BYN, 4–5 cost 7 BYN, and
-unlimited costs 15 BYN. Existing users remain disabled until an administrator
+from the configured device limit: 4 devices cost 5 BYN, 8 cost 8 BYN, and
+unlimited costs 12 BYN. Existing users remain disabled until an administrator
 sets a Telegram username and payment day and explicitly enables reminders.
 When several users are due together, the two messages for one user are sent as
 one batch, followed by the configured delay before the next user's batch.

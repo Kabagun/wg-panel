@@ -15,6 +15,7 @@ from .core import (
     load_users,
     mutate_users,
 )
+from .device_plans import LEGACY_LIMITS, MONTHLY_PRICES
 from .telegram import send_telegram_sync
 
 TELEGRAM_USERNAME_RE = re.compile(r"^[a-z0-9_]{5,32}$", re.IGNORECASE)
@@ -29,13 +30,9 @@ def normalize_telegram_username(value):
 
 
 def payment_price(max_devices):
-    if max_devices == -1:
-        return 15
-    if 1 <= max_devices <= 3:
-        return 5
-    if 4 <= max_devices <= 5:
-        return 7
-    return None
+    if max_devices in (1, 2):
+        return 5  # Preserve older custom accounts.
+    return MONTHLY_PRICES.get(LEGACY_LIMITS.get(max_devices, max_devices))
 
 
 def effective_due_date(year, month, payment_day):

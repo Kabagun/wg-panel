@@ -172,11 +172,11 @@ def test_webhook_requires_secret_private_chat_sender_and_one_time_token(monkeypa
 
     assert client.post("/tg_webhook", json=payload, headers=headers).status_code == 200
     assert state["alice"]["approved"] is True
-    assert state["alice"]["max_devices"] == 5
+    assert state["alice"]["max_devices"] == 8
     assert "approval_token" not in state["alice"]
 
     assert client.post("/tg_webhook", json=payload, headers=headers).status_code == 200
-    assert state["alice"]["max_devices"] == 5
+    assert state["alice"]["max_devices"] == 8
 
 
 def test_webhook_registration_includes_secret(monkeypatch):

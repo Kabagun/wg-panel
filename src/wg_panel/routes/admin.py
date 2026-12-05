@@ -5,6 +5,7 @@ from flask import flash, redirect, request, url_for
 from ..access import access_status, set_user_paused
 from ..auth import admin_required
 from ..core import _lang, _wireguard_lock, app, load_users, mutate_users
+from ..device_plans import DEFAULT_DEVICE_LIMIT, LEGACY_LIMITS, MONTHLY_PRICES
 from ..device_labels import device_label
 from ..happ_peers import is_internal
 from ..i18n import t
@@ -81,7 +82,7 @@ def admin_panel():
 def admin_users():
     users = []
     for username, user in sorted(load_users().items()):
-        limit = user.get("max_devices", 3)
+        limit = user.get("max_devices", DEFAULT_DEVICE_LIMIT)
         users.append({
             "username": username, "role": user.get("role", "user"),
             "approved": bool(user.get("approved")), "max_devices": limit,
@@ -133,7 +134,8 @@ def _limit_from_form():
         value = int(raw)
     except ValueError:
         return None
-    return value if value in {1, 2, 3, 4, 5, -1} else None
+    value = LEGACY_LIMITS.get(value, value)
+    return value if value in MONTHLY_PRICES else None
 
 
 @app.route("/admin/users/<username>/approve", methods=["POST"])
@@ -141,7 +143,7 @@ def _limit_from_form():
 def admin_approve(username):
     max_devices = _limit_from_form()
     if max_devices is None:
-        flash("Invalid device limit. Use 1–5 or unlimited.", "error")
+        flash("Invalid device limit. Use 4, 8 or unlimited.", "error")
         return redirect(url_for("admin_users"))
 
     def approve(users):
@@ -175,7 +177,7 @@ def admin_edit(username):
         except ValueError:
             payment_day = 0
         if max_devices is None:
-            flash("Device limit must be 1–5 or unlimited.", "error")
+            flash("Device limit must be 4, 8 or unlimited.", "error")
         elif request.form.get("telegram_username") and not telegram_username:
             flash("Telegram username must contain 5–32 letters, digits or underscores.", "error")
         elif enabled and not telegram_username:
@@ -202,7 +204,7 @@ def admin_edit(username):
                 return redirect(url_for("admin_users"))
 
     user = load_users().get(username, user)
-    max_devices = user.get("max_devices", 3)
+    max_devices = user.get("max_devices", DEFAULT_DEVICE_LIMIT)
     telegram_username = user.get("telegram_username", "")
     payment_day = user.get("payment_day") or 1
     price = payment_price(max_devices)

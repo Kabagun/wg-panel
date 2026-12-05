@@ -23,6 +23,7 @@ from .core import (
     load_users,
     mutate_users,
 )
+from .device_plans import DEFAULT_DEVICE_LIMIT
 from .dns_enforcement import SafeDnsEnforcementError, sync_safe_dns
 from .infrastructure import (
     assert_infrastructure_ready,
@@ -641,7 +642,7 @@ def create_device(username, device, *, happ=False):
             if load_device_meta().get(existing_name, {}).get("provisioning"):
                 return False, "", "Incomplete profile provisioning requires manual server recovery via SSH"
             return True, existing_name, ""
-        limit = user.get("max_devices", 3)
+        limit = user.get("max_devices", DEFAULT_DEVICE_LIMIT)
         if limit != -1 and len(current) >= limit:
             return False, "", "Device limit reached"
 

@@ -57,7 +57,7 @@ def test_pending_message_is_sent_before_slow_geo_then_edited(delivery, monkeypat
         edit = pool.submit(jobs[0])
         assert entered.wait(3)
         assert [method for method, _ in messages] == ["sendMessage"]
-        assert messages[0][1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "approve:fixture:3"
+        assert messages[0][1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "approve:fixture:4"
         release.set()
         edit.result(3)
     assert [method for method, _ in messages] == ["sendMessage", "editMessageText"]

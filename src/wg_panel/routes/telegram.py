@@ -2,6 +2,7 @@ import hmac
 
 from flask import request
 
+from ..device_plans import LEGACY_LIMITS, MONTHLY_PRICES
 from ..core import TG_CHAT_ID, TG_WEBHOOK_SECRET, app, mutate_users
 from ..telegram import (
     answer_callback,
@@ -95,7 +96,8 @@ def tg_webhook():
             max_devices = int(parts[2])
         except ValueError:
             max_devices = None
-        if max_devices not in {3, 5, -1}:
+        max_devices = LEGACY_LIMITS.get(max_devices, max_devices)
+        if max_devices not in MONTHLY_PRICES:
             answer_callback(callback_id, "Invalid limit")
             return "ok"
 

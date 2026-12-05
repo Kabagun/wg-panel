@@ -614,6 +614,7 @@ UI_STRINGS = {
     "ui_reminders": ("Send monthly payment reminders", "Отправлять ежемесячные напоминания"),
     "ui_price": ("Monthly amount", "Сумма в месяц"),
     "ui_next_date": ("Next reminder date", "Дата следующего напоминания"),
+    "plan_byn_month": ("BYN/month", "BYN/мес."),
     "ui_price_hint": ("Amount is calculated from the device limit. Save changes to update the preview.", "Сумма зависит от лимита устройств. Сохраните изменения, чтобы обновить расчёт."),
     "ui_all_devices_sub": ("WireGuard configurations across all accounts.", "Конфигурации WireGuard всех пользователей."),
     "ui_month": ("Current month", "Текущий месяц"),

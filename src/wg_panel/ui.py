@@ -7,6 +7,7 @@ from markupsafe import Markup
 
 from .core import _lang, load_users
 from .device_labels import device_label
+from .device_plans import DEFAULT_DEVICE_LIMIT, MONTHLY_PRICES
 from .i18n import t
 from .security import csrf_input, csrf_token
 from .traffic import fmt_bytes
@@ -94,6 +95,8 @@ def render_page(template, title_key, *, lang=None, auth_view=False, **context):
         template,
         lang=lang,
         title=t(title_key, lang),
+        device_plans=MONTHLY_PRICES,
+        default_device_limit=DEFAULT_DEVICE_LIMIT,
         tr=lambda key: t(key, lang),
         icon=icon,
         device_icon=device_icon,

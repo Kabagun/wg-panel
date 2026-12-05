@@ -9,6 +9,8 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .device_plans import DEFAULT_DEVICE_LIMIT, LEGACY_LIMITS
+
 from flask import Flask, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -154,7 +156,7 @@ def _normalize_users(users, *, initialize_identity=False):
         user.setdefault("approved", False)
         user.setdefault("paused", False)
         user.setdefault("pause_pending", False)
-        user.setdefault("max_devices", 3)
+        user.setdefault("max_devices", DEFAULT_DEVICE_LIMIT)
         user.setdefault("created_at", _now())
         user.setdefault("telegram_username", "")
         user.setdefault("payment_enabled", False)
@@ -219,6 +221,10 @@ app.secret_key = _load_secret_key()
 
 def ensure_admin():
     def create_or_normalize(users):
+        for user in users.values():
+            limit = user["max_devices"]
+            if limit in LEGACY_LIMITS:
+                user["max_devices"] = LEGACY_LIMITS[limit]
         if ADMIN_USER not in users:
             if not ADMIN_PASS:
                 raise RuntimeError("WG_PANEL_ADMIN_PASSWORD must be set before first startup")

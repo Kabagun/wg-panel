@@ -17,6 +17,7 @@ from ..core import (
     mutate_users,
     verify_password,
 )
+from ..device_plans import DEFAULT_DEVICE_LIMIT, MONTHLY_PRICES
 from ..i18n import t
 from ..payments import normalize_telegram_username
 from ..security import (
@@ -115,12 +116,12 @@ def _registration_notification(username, telegram_username, registered_at, remot
     text = build_registration_notification(username, registered_at, snapshot, cached_only=True) + contact
     buttons = [
         [
-            {"text": "✅ Approve 3 devices", "callback_data": f"approve:{token}:3"},
+            {"text": f"✅ 4 устройства · {MONTHLY_PRICES[4]} BYN", "callback_data": f"approve:{token}:4"},
             {"text": "❌ Reject", "callback_data": f"reject:{token}"},
         ],
         [
-            {"text": "✅ Approve 5 devices", "callback_data": f"approve:{token}:5"},
-            {"text": "✅ Approve unlimited", "callback_data": f"approve:{token}:-1"},
+            {"text": f"✅ 8 устройств · {MONTHLY_PRICES[8]} BYN", "callback_data": f"approve:{token}:8"},
+            {"text": f"✅ Безлимит · {MONTHLY_PRICES[-1]} BYN", "callback_data": f"approve:{token}:-1"},
         ],
         [{"text": f"✈️ Написать @{telegram_username}", "url": f"https://t.me/{telegram_username}"}],
     ]
@@ -191,7 +192,7 @@ def register():
                     "password_hash": _hash(password),
                     "role": "user",
                     "approved": False,
-                    "max_devices": 3,
+                    "max_devices": DEFAULT_DEVICE_LIMIT,
                     "created_at": _now(),
                     "telegram_username": telegram_username,
                     "payment_enabled": False,

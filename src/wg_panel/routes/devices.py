@@ -10,6 +10,7 @@ from ..auth import approved_required
 from ..connection_config import connection_details
 from ..core import _lang, _now, _wireguard_lock, app, load_users
 from ..device_cleanup import cleanup_estimates
+from ..device_plans import DEFAULT_DEVICE_LIMIT
 from ..device_labels import (
     MAX_DEVICE_LABEL_LENGTH,
     device_label,
@@ -48,7 +49,7 @@ def dashboard():
     user = load_users().get(username, {})
     account_locked = account_safe_internet_locked(username)
     device_names = get_user_devices(username)
-    max_devices = user.get("max_devices", 3)
+    max_devices = user.get("max_devices", DEFAULT_DEVICE_LIMIT)
     devices = []
     cleanup_devices = {}
     for name in device_names:
@@ -82,7 +83,7 @@ def dashboard():
 def add_device():
     username = session["user"]
     user = load_users().get(username, {})
-    max_devices = user.get("max_devices", 3)
+    max_devices = user.get("max_devices", DEFAULT_DEVICE_LIMIT)
     values = (request.form.getlist('client_app') if request.method == 'POST'
               else request.args.getlist('client_app'))
     if len(values) > 1:

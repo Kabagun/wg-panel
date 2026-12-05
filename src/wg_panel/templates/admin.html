@@ -17,7 +17,7 @@
       <td data-label="{{ tr('ui_registered') }}" class="muted">{{ user.created_at }}</td>
       <td data-label="{{ tr('ui_limit') }}">
         <select class="approval-limit" name="max_devices" form="approve-{{ loop.index }}" aria-label="{{ tr('ui_limit') }}: {{ user.username }}">
-          {% for limit in [1,2,3,4,5,-1] %}<option value="{{ limit }}"{% if limit == 3 %} selected{% endif %}>{{ '∞' if limit == -1 else limit }}</option>{% endfor %}
+          {% for limit, price_byn in device_plans.items() %}<option value="{{ limit }}"{% if limit == default_device_limit %} selected{% endif %}>{{ '∞' if limit == -1 else limit }} · {{ price_byn }} {{ tr('plan_byn_month') }}</option>{% endfor %}
         </select>
       </td>
       <td data-label="{{ tr('dash_col_act') }}"><div class="table-actions">
