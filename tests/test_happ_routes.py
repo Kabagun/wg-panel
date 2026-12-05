@@ -374,9 +374,16 @@ def test_vless_bundle_pairs_wireguard_with_default_network_settings(runtime, mon
         direct = next(o for o in profile['outbounds'] if o['tag'] == 'direct')
         assert direct['settings']['domainStrategy'] == 'UseIPv4'
         assert 'domainStrategy' not in direct['streamSettings']['sockopt']
+    numeric_fallback = {'type': 'field', 'ip': ['0.0.0.0/0', '::/0'], 'outboundTag': 'direct'}
     for profile in bundle[:2]:
+        rules = profile['routing']['rules']
+        assert rules[-1] == numeric_fallback and rules.count(numeric_fallback) == 1
+        assert any(rule.get('ip') == ['192.0.2.0/24'] and rule['outboundTag'] == 'vpn'
+                   for rule in rules[:-1])
         assert any(rule.get('domain') == ['domain:ai.example.org'] and rule['outboundTag'] == 'vpn'
-                   for rule in profile['routing']['rules'])
+                   for rule in rules[:-1])
+    for profile in bundle[2:]:
+        assert numeric_fallback not in profile['routing']['rules']
     for profile in bundle[2:4]:
         assert any(rule.get('ip') == ['geoip:by', 'geoip:ru'] and rule['outboundTag'] == 'direct'
                    for rule in profile['routing']['rules'])
@@ -469,7 +476,7 @@ def test_smart_split_dns_updates_only_existing_smart_profile(runtime, monkeypatc
         assert [rule['outboundTag'] for rule in rules if rule.get('port') == '53'] == ['dns-out']
         numeric_fallback = {'type': 'field', 'ip': ['0.0.0.0/0', '::/0'], 'outboundTag': 'direct'}
         if profile['routing']['domainStrategy'] == 'IPIfNonMatch':
-            assert rules[-1] == numeric_fallback
+            assert rules[-1] == numeric_fallback and rules.count(numeric_fallback) == 1
         else:
             assert numeric_fallback not in rules
         domains = [d for rule in rules if rule['outboundTag'] == 'vpn' for d in rule.get('domain', [])]

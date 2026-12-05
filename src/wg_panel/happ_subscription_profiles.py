@@ -159,6 +159,12 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
             if not device["safe_internet"]:
                 _keep_client_resolved_routes(vless)
                 _apply_default_network_settings(vless)
+                if mode == "custom":
+                    # Match the TUN's original IP before IPIfNonMatch resolves a
+                    # sniffed hostname again. Hostname-only requests still reach DNS.
+                    vless["routing"]["rules"].append({
+                        "type": "field", "ip": ["0.0.0.0/0", "::/0"], "outboundTag": "direct",
+                    })
             label, description = _LABELS[mode]
             vless["remarks"] = label
             vless.setdefault("meta", {})["serverDescription"] = description

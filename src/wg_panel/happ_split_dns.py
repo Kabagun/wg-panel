@@ -77,10 +77,3 @@ def configure(profile, upstreams):
         *[rule for rule in rules if rule.get("inboundTag") != [old_dns_tag]
           and not (rule.get("port") == "53" and rule["outboundTag"] in ("dns-out", "vpn"))],
     ]
-    if profile["routing"]["domainStrategy"] == "IPIfNonMatch":
-        # A TUN socket already has a destination. Finish its first routing pass
-        # before another DNS answer can change the route. A hostname-only request
-        # still reaches IPIfNonMatch's DNS pass and can match an earlier IP rule.
-        profile["routing"]["rules"].append({
-            "type": "field", "ip": ["0.0.0.0/0", "::/0"], "outboundTag": "direct",
-        })
