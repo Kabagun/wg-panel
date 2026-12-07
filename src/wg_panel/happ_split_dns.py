@@ -9,10 +9,11 @@ from .happ_dns import resolver_ip
 
 ACCOUNT_MARKER = "happ_split_dns_account"
 IPV4_ACCOUNT_MARKER = "happ_ipv4_account"
+PARALLEL_ACCOUNT_MARKER = "happ_parallel_dns_account"
 
 
 def enabled_for(device, marker_name=ACCOUNT_MARKER):
-    """Each policy can target one immutable account or all ordinary subscriptions."""
+    """The parallel DNS pilot only accepts a single immutable account ID."""
     if device["safe_internet"]:
         return False
     try:
@@ -23,12 +24,19 @@ def enabled_for(device, marker_name=ACCOUNT_MARKER):
     if target is None:
         return False
     if target[1] == b"all":
-        return True
+        return marker_name in (ACCOUNT_MARKER, IPV4_ACCOUNT_MARKER)
     owner = core.load_users().get(device["owner"], {})
     return owner.get("account_id") == target[1].decode("ascii")
 
 
-def configure(profile, upstreams, *, split=True, ipv4_only=False):
+def policy_for(device):
+    split = enabled_for(device)
+    ipv4 = enabled_for(device, IPV4_ACCOUNT_MARKER)
+    parallel = split and ipv4 and enabled_for(device, PARALLEL_ACCOUNT_MARKER)
+    return split, ipv4, parallel
+
+
+def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False):
     """Filter ordinary DNS at the tunnel while preserving the mode's resolver routes."""
     rules = profile["routing"]["rules"]
     domains = list(dict.fromkeys(
@@ -56,6 +64,9 @@ def configure(profile, upstreams, *, split=True, ipv4_only=False):
         "servers": servers, "queryStrategy": "UseIPv4" if ipv4_only else "UseIP",
         "disableFallbackIfMatch": True,
     }
+    parallel = parallel and split and ipv4_only
+    if parallel:
+        profile["dns"]["enableParallelQuery"] = True
 
     query_rules = []
     if ipv4_only:
@@ -69,7 +80,9 @@ def configure(profile, upstreams, *, split=True, ipv4_only=False):
             query_rules.append({"domain": domains, "qType": empty_types, "action": "return", "rCode": 0})
         # Never forward a listed name's auxiliary queries through the direct resolver.
         query_rules.append({"domain": domains, "action": "return", "rCode": 5})
-    elif not split:
+    # Route remaining A queries through the built-in direct resolver group so
+    # both servers can answer. Listed names must match the VPN rules first.
+    if not split or parallel:
         query_rules.append({"qType": "1", "action": "hijack"})
     query_rules.append({"action": "direct"})
     profile["outbounds"] = [out for out in profile["outbounds"] if out["tag"] != "dns-out"]

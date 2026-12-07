@@ -636,6 +636,70 @@ def test_global_network_policy_reaches_regular_accounts_and_downloads(
         assert profile == browser(OTHER).get(f'/device/{FOREIGN}/happ/{mode}/download', headers=headers).get_json()
 
 
+@pytest.mark.parametrize('platform', ['iOS', 'Windows', 'Android'])
+def test_parallel_dns_pilot_only_changes_smart_for_the_selected_account(
+        runtime, monkeypatch, platform):
+    from test_happ_transports import VLESS
+
+    from wg_panel import happ_runtime, happ_split_dns
+
+    monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
+        {'id': 'vless-reality', 'title': 'VLESS', 'available': True}])
+    monkeypatch.setattr(happ_runtime, 'client_settings',
+                        lambda _device, kind: VLESS if kind == 'vless-reality' else {})
+    identity = core.load_users()[ADMIN]['account_id']
+    happ_pilot.save_rules(identity, 'listed.example.org', 0)
+    for marker in (happ_split_dns.ACCOUNT_MARKER, happ_split_dns.IPV4_ACCOUNT_MARKER):
+        (runtime.data / marker).write_bytes(b'all\n')
+    client = browser(None)
+    headers = {'User-Agent': f'Happ/6.5.0/{platform}'}
+    urls = [subscription(name, 'bundle') for name in (PILOT, SECOND, FOREIGN)]
+    urls.extend(subscription(PILOT, mode) for mode in MODES)
+    before = [client.get(url, headers=headers) for url in urls]
+    marker = runtime.data / happ_split_dns.PARALLEL_ACCOUNT_MARKER
+    marker.write_text(identity + '\n')
+    for url, previous in zip(urls, before, strict=True):
+        response = client.get(url, headers=headers)
+        assert response.status_code == previous.status_code == 200
+        assert response.headers.get('routing') == previous.headers.get('routing')
+        expected = previous.get_json()
+        if url in urls[:2] or url == subscription(PILOT, 'custom'):
+            smart = expected[0] if isinstance(expected, list) else expected
+            assert 'enableParallelQuery' not in smart['dns']
+            assert smart['dns']['disableFallbackIfMatch']
+            smart['dns']['enableParallelQuery'] = True
+            dns = next(o for o in smart['outbounds'] if o['tag'] == 'dns-out')
+            queries = dns['settings']['rules']
+            assert queries[-2]['domain'] == ['domain:listed.example.org']
+            assert queries[-2]['action'] == 'return'
+            queries.insert(-1, {'qType': '1', 'action': 'hijack'})
+        assert response.get_json() == expected
+    assert browser(ADMIN).get(
+        f'/device/{PILOT}/happ/bundle/download', headers=headers,
+    ).get_json() == client.get(urls[0], headers=headers).get_json()
+    marker.unlink()
+    assert client.get(urls[0], headers=headers).data == before[0].data
+
+
+def test_parallel_dns_requires_an_exact_account_and_both_standard_policies(runtime):
+    from wg_panel import happ_split_dns
+
+    device = wireguard.get_device(PILOT)
+    identity = core.load_users()[ADMIN]['account_id']
+    pilot = runtime.data / happ_split_dns.PARALLEL_ACCOUNT_MARKER
+    pilot.write_text(identity)
+    assert not happ_split_dns.policy_for(device)[2]
+    (runtime.data / happ_split_dns.ACCOUNT_MARKER).write_text('all')
+    assert not happ_split_dns.policy_for(device)[2]
+    (runtime.data / happ_split_dns.IPV4_ACCOUNT_MARKER).write_text('all')
+    assert happ_split_dns.policy_for(device)[2]
+    assert not happ_split_dns.policy_for({**device, 'safe_internet': True})[2]
+    assert not happ_split_dns.policy_for(wireguard.get_device(FOREIGN))[2]
+    for invalid in ('all', 'all\n', identity + '\nextra', '', 'x' * 64):
+        pilot.write_text(invalid)
+        assert not happ_split_dns.policy_for(device)[2]
+
+
 def test_global_selector_preserves_family_dns_and_requires_an_exact_value(runtime):
     from wg_panel import happ_split_dns
 

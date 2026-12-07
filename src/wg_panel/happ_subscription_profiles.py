@@ -123,8 +123,7 @@ def _apply_standard_routes(profile):
 
 def configure_fallback_network(device, mode, config):
     """Apply active policies to single downloads and ordinary non-REALITY bundles."""
-    split_dns = happ_split_dns.enabled_for(device)
-    ipv4_only = happ_split_dns.enabled_for(device, happ_split_dns.IPV4_ACCOUNT_MARKER)
+    split_dns, ipv4_only, parallel_dns = happ_split_dns.policy_for(device)
     if not (split_dns or ipv4_only):
         return False
     profiles = config if mode == "bundle" else [config]
@@ -136,7 +135,7 @@ def configure_fallback_network(device, mode, config):
             _apply_standard_routes(profile)
             split = split_dns and profile_mode == "custom"
             happ_split_dns.configure(profile, upstreams if split else profile["dns"]["servers"],
-                                     split=split, ipv4_only=ipv4_only)
+                                     split=split, ipv4_only=ipv4_only, parallel=parallel_dns)
             changed = True
     return changed
 
@@ -181,8 +180,7 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
         return None
 
     profiles = []
-    split_dns = happ_split_dns.enabled_for(device)
-    ipv4_only = happ_split_dns.enabled_for(device, happ_split_dns.IPV4_ACCOUNT_MARKER)
+    split_dns, ipv4_only, parallel_dns = happ_split_dns.policy_for(device)
     with core._wireguard_lock:
         if dns_trial_first_profile and not device["safe_internet"]:
             return _smart_test_profiles(device, sources["custom"], rules, dns_trial_first_profile,
@@ -205,7 +203,8 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
             if split or ipv4_only:
                 for profile in mode_profiles:
                     upstreams = sources[mode]["dns"]["servers"] if split else profile["dns"]["servers"]
-                    happ_split_dns.configure(profile, upstreams, split=split, ipv4_only=ipv4_only)
+                    happ_split_dns.configure(profile, upstreams, split=split,
+                                             ipv4_only=ipv4_only, parallel=parallel_dns)
             profiles.extend(mode_profiles)
     return profiles
 

@@ -68,3 +68,12 @@ All three modes use IPv4 for destinations handled by Happ, including cached
 literal addresses, and block detected QUIC. The archived family profiles keep
 their dedicated resolver. Updated profiles take effect on subscription refresh
 and reconnect.
+
+For the Smart parallel DNS pilot, set the private data file
+`happ_parallel_dns_account` to one immutable account ID. The selector rejects
+`all` and requires both policies above. The existing Smart profile sends A
+queries to the built-in Xray resolver, which queries the servers of the selected
+group in parallel. Listed names stay on the VPN, even on failure. Other names
+use the direct group. Each provider in the chosen group may see uncached
+queries. The regional, full and family profiles do not participate. Remove
+the selector and refresh the subscription to revert, then reconnect.
