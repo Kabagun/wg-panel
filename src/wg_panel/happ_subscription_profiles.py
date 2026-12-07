@@ -126,7 +126,7 @@ def configure_fallback_network(device, mode, config):
     split_dns, ipv4_only, parallel_dns = happ_split_dns.policy_for(device)
     if not (split_dns or ipv4_only):
         return False
-    system_dns = parallel_dns and happ_split_dns.system_dns_trial_for(device)
+    system_dns = parallel_dns and happ_split_dns.system_dns_for(device)
     profiles = config if mode == "bundle" else [config]
     changed = False
     for profile in profiles:
@@ -183,7 +183,7 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
 
     profiles = []
     split_dns, ipv4_only, parallel_dns = happ_split_dns.policy_for(device)
-    system_dns = parallel_dns and happ_split_dns.system_dns_trial_for(device)
+    system_dns = parallel_dns and happ_split_dns.system_dns_for(device)
     with core._wireguard_lock:
         if dns_trial_first_profile and not device["safe_internet"]:
             return _smart_test_profiles(device, sources["custom"], rules, dns_trial_first_profile,

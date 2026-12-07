@@ -12,6 +12,7 @@ from .happ_dns import resolver_ip
 ACCOUNT_MARKER = "happ_split_dns_account"
 IPV4_ACCOUNT_MARKER = "happ_ipv4_account"
 PARALLEL_ACCOUNT_MARKER = "happ_parallel_dns_account"
+SYSTEM_DNS_DEVICES = "happ_system_dns_devices"
 SYSTEM_DNS_TRIAL = "happ_system_dns_trial"
 TRIAL_SECONDS = 300
 
@@ -40,11 +41,31 @@ def policy_for(device):
     return split, ipv4, parallel
 
 
-def system_dns_trial_for(device):
-    """Require a current subscription and a bounded, unexpired server-side trial."""
+def _subscription_digest(device):
     nonce = device.get("happ_subscription_nonce")
     if device["safe_internet"] or not isinstance(nonce, str) or not re.fullmatch("[a-f0-9]{64}", nonce):
+        return None
+    return hashlib.sha256(nonce.encode("ascii")).hexdigest().encode("ascii")
+
+
+def system_dns_for(device):
+    """Allow individual subscriptions inside the parallel pilot to opt in or roll back."""
+    digest = _subscription_digest(device)
+    if digest is None:
         return False
+    try:
+        with (Path(core.DATA_DIR) / SYSTEM_DNS_DEVICES).open("rb") as marker:
+            entries = marker.read(4097)
+    except OSError:
+        entries = b""
+    valid = len(entries) <= 4096 and re.fullmatch(rb"[0-9a-f]{64}(?:\r?\n[0-9a-f]{64})*\r?\n?", entries)
+    if valid and digest in entries.splitlines():
+        return True
+    return system_dns_trial_for(device)
+
+
+def system_dns_trial_for(device):
+    """Require a current subscription and a bounded, unexpired server-side trial."""
     try:
         with (Path(core.DATA_DIR) / SYSTEM_DNS_TRIAL).open("rb") as marker:
             match = re.fullmatch(rb"([0-9a-f]{64}) ([0-9]{10})\n?", marker.read(77))
@@ -52,7 +73,7 @@ def system_dns_trial_for(device):
         return False
     if match is None or not 0 < int(match[2]) - time() <= TRIAL_SECONDS:
         return False
-    return match[1] == hashlib.sha256(nonce.encode("ascii")).hexdigest().encode("ascii")
+    return match[1] == _subscription_digest(device)
 
 
 def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False, system_dns=False):

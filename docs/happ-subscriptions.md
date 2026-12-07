@@ -78,11 +78,21 @@ use the direct group. Each provider in the chosen group may see uncached
 queries. The regional, full and family profiles do not participate. Remove
 the selector and refresh the subscription to revert, then reconnect.
 
-For a five-minute system resolver trial inside that pilot, the private file
+Inside that pilot, list subscriptions in the private data file
+`happ_system_dns_devices` to use the system resolver for unlisted Smart A
+lookups. Each line holds the lowercase SHA-256 hex digest of one subscription's
+ASCII nonce. The file accepts up to 4096 bytes. An invalid list enables no
+persistent overrides. Rotating the nonce ends that subscription's opt-in.
+Remove a line to roll back one device, then refresh and reconnect it. VPN
+names keep the two isolated resolvers. Check the effective system resolver
+on each client because it may point back to the tunnel.
+
+For a separate five-minute system resolver trial inside that pilot, the private file
 `happ_system_dns_trial` accepts the SHA-256 hex digest of one subscription's
 ASCII nonce, a space and a ten-digit Unix expiry in seconds. Only a matching
 device with at most 300 seconds remaining gets `localhost` for unlisted Smart
 A lookups. The listed VPN resolvers stay isolated. The native resolver can
 itself belong to the tunnel. Confirm the actual network path on the client.
-Expiry or removal restores subsequent downloads immediately. Cached profiles
+Expiry or removal ends the trial on subsequent downloads, leaving any
+persistent opt-ins in effect. Cached profiles
 still need a subscription refresh and reconnect on the client.
