@@ -526,6 +526,28 @@ def test_smart_split_dns_keeps_aaaa_for_dual_stack_wireguard():
     assert all('queryStrategy' not in server for server in profile['dns']['servers'])
 
 
+@pytest.mark.parametrize('resolvers, retry', [
+    (['192.0.2.53'], False),
+    (['192.0.2.53', '192.0.2.53'], False),
+    (['192.0.2.53', '198.51.100.53'], True),
+])
+def test_smart_empty_domain_list_only_shortens_timeout_if_a_backup_exists(resolvers, retry):
+    from wg_panel import happ_split_dns
+
+    profile = {
+        'outbounds': [{'tag': 'vpn', 'protocol': 'vless'}, {'tag': 'direct', 'settings': {}}],
+        'routing': {'rules': []},
+    }
+    happ_split_dns.configure(profile, resolvers, split=True, ipv4_only=True)
+    servers = profile['dns']['servers']
+    assert [s['address'] for s in servers] == resolvers
+    assert all(s['tag'] == 'split-dns-direct' for s in servers)
+    assert [s.get('timeoutMs') for s in servers] == ([1000, None] if retry else [None] * len(resolvers))
+    dns = next(o for o in profile['outbounds'] if o['tag'] == 'dns-out')
+    assert ({'qType': '1', 'action': 'hijack'} in dns['settings']['rules']) == retry
+    assert dns['settings']['rewriteAddress'] == resolvers[0]
+
+
 @pytest.mark.parametrize('platform', ['Windows', 'iOS', 'Android'])
 def test_account_ipv4_uses_existing_modes_and_keeps_dns_routes(runtime, monkeypatch, platform):
     from test_happ_transports import VLESS
@@ -613,8 +635,32 @@ def test_global_network_policy_reaches_regular_accounts_and_downloads(
     bundle = client.get(url, headers=headers)
     assert bundle.status_code == 200 and len(bundle.get_json()) == 3
     assert browser(OTHER).get(f'/device/{FOREIGN}/happ/bundle/download', headers=headers).get_json() == bundle.get_json()
+
+    def check_resolvers(profile, smart):
+        dns = profile['dns']
+        assert 'enableParallelQuery' not in dns
+        assert dns['disableFallbackIfMatch']
+        servers = dns['servers']
+        assert all(isinstance(server, dict) for server in servers)
+        if not smart:
+            assert all('timeoutMs' not in server for server in servers)
+            return
+        assert [server.get('timeoutMs') for server in servers] == [1000, None, 1000, None]
+        assert [server['tag'] for server in servers] == ['split-dns-vpn'] * 2 + ['split-dns-direct'] * 2
+        assert all(server['skipFallback'] for server in servers[:2])
+        assert len({server['address'] for server in servers}) == 2
+        outbound = next(o for o in profile['outbounds'] if o['tag'] == 'dns-out')
+        queries = outbound['settings']['rules']
+        assert queries[1:] == [
+            {'domain': ['domain:listed.example.org'], 'qType': '1', 'action': 'hijack'},
+            {'domain': ['domain:listed.example.org'], 'action': 'return', 'rCode': 5},
+            {'qType': '1', 'action': 'hijack'},
+            {'action': 'direct'},
+        ]
+
     for profile in bundle.get_json():
         smart = 'Умный' in profile['remarks']
+        check_resolvers(profile, smart)
         outs = {o['tag']: o for o in profile['outbounds']}
         assert outs['vpn']['protocol'] == expected_transport
         assert outs['vpn']['targetStrategy'] == 'ForceIPv4'
@@ -625,6 +671,7 @@ def test_global_network_policy_reaches_regular_accounts_and_downloads(
         single = client.get(subscription(FOREIGN, mode), headers=headers)
         assert single.status_code == 200
         profile = single.get_json()
+        check_resolvers(profile, mode == 'custom')
         assert profile['dns']['queryStrategy'] == 'UseIPv4'
         assert {'type':'field', 'ip':['::/0'], 'outboundTag':'block'} in profile['routing']['rules']
         assert profile['routing']['domainStrategy'] == 'IPIfNonMatch'
@@ -668,11 +715,13 @@ def test_parallel_dns_pilot_only_changes_smart_for_the_selected_account(
             assert 'enableParallelQuery' not in smart['dns']
             assert smart['dns']['disableFallbackIfMatch']
             smart['dns']['enableParallelQuery'] = True
+            for server in smart['dns']['servers']:
+                server.pop('timeoutMs', None)
             dns = next(o for o in smart['outbounds'] if o['tag'] == 'dns-out')
             queries = dns['settings']['rules']
-            assert queries[-2]['domain'] == ['domain:listed.example.org']
-            assert queries[-2]['action'] == 'return'
-            queries.insert(-1, {'qType': '1', 'action': 'hijack'})
+            assert queries[-3]['domain'] == ['domain:listed.example.org']
+            assert queries[-3]['action'] == 'return'
+            assert queries[-2] == {'qType': '1', 'action': 'hijack'}
         assert response.get_json() == expected
     assert browser(ADMIN).get(
         f'/device/{PILOT}/happ/bundle/download', headers=headers,

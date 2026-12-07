@@ -69,6 +69,14 @@ literal addresses, and block detected QUIC. The archived family profiles keep
 their dedicated resolver. Updated profiles take effect on subscription refresh
 and reconnect.
 
+For ordinary Smart profiles with both policies and two distinct resolvers,
+Xray handles IPv4 address queries in order within the selected group. A
+successful address from the first resolver ends the lookup. If that resolver
+fails or has no usable address, Xray can try the next one. The first resolver
+gets 1 second and the backup keeps its default timeout. Listed names stay on
+the VPN even if both providers fail. Other record types keep their existing
+rules. Clients using their own encrypted DNS may bypass these rules.
+
 For the Smart parallel DNS pilot, set the private data file
 `happ_parallel_dns_account` to one immutable account ID. The selector rejects
 `all` and requires both policies above. The existing Smart profile sends A

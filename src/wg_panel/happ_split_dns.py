@@ -15,6 +15,7 @@ PARALLEL_ACCOUNT_MARKER = "happ_parallel_dns_account"
 SYSTEM_DNS_DEVICES = "happ_system_dns_devices"
 SYSTEM_DNS_TRIAL = "happ_system_dns_trial"
 TRIAL_SECONDS = 300
+SMART_PRIMARY_TIMEOUT_MS = 1000
 
 
 def enabled_for(device, marker_name=ACCOUNT_MARKER):
@@ -76,6 +77,14 @@ def system_dns_trial_for(device):
     return match[1] == _subscription_digest(device)
 
 
+def _resolver_group(addresses, *, fast_retry, **options):
+    servers = [{"address": address, **options} for address in addresses]
+    if fast_retry:
+        # Limit only the primary. The backup keeps Xray's full response window.
+        servers[0]["timeoutMs"] = SMART_PRIMARY_TIMEOUT_MS
+    return servers
+
+
 def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False, system_dns=False):
     """Filter ordinary DNS at the tunnel while preserving the mode's resolver routes."""
     rules = profile["routing"]["rules"]
@@ -97,12 +106,13 @@ def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False
     vpn_server = {"domains": domains, "skipFallback": True, "tag": vpn_dns}
     if vpn_ipv4_only:
         vpn_server["queryStrategy"] = "UseIPv4"
-    servers = [{"address": address, **vpn_server} for address in addresses if domains]
     parallel = parallel and split and ipv4_only
+    fast_retry = split and ipv4_only and not parallel and len(set(addresses)) > 1
+    servers = _resolver_group(addresses, fast_retry=fast_retry, **vpn_server) if domains else []
     if system_dns and parallel:
         servers.append("localhost")
     else:
-        servers.extend({"address": address, "tag": default_dns} for address in addresses)
+        servers.extend(_resolver_group(addresses, fast_retry=fast_retry, tag=default_dns))
     old_dns_tag = profile.get("dns", {}).get("tag")
     profile["dns"] = {
         "servers": servers, "queryStrategy": "UseIPv4" if ipv4_only else "UseIP",
@@ -124,7 +134,8 @@ def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False
         # Never forward a listed name's auxiliary queries through the direct resolver.
         query_rules.append({"domain": domains, "action": "return", "rCode": 5})
     # Listed names must match the VPN rules before the default A resolver.
-    if not split or parallel:
+    # A raw forward uses only rewriteAddress and cannot retry the next resolver.
+    if not split or parallel or fast_retry:
         query_rules.append({"qType": "1", "action": "hijack"})
     query_rules.append({"action": "direct"})
     profile["outbounds"] = [out for out in profile["outbounds"] if out["tag"] != "dns-out"]
