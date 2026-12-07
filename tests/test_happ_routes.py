@@ -700,6 +700,59 @@ def test_parallel_dns_requires_an_exact_account_and_both_standard_policies(runti
         assert not happ_split_dns.policy_for(device)[2]
 
 
+@pytest.mark.parametrize('platform', ['iOS', 'Windows'])
+def test_system_dns_trial_expires_and_only_affects_one_smart_subscription(
+        runtime, monkeypatch, platform):
+    from test_happ_transports import VLESS
+
+    from wg_panel import happ_runtime, happ_split_dns
+
+    monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
+        {'id': 'vless-reality', 'title': 'VLESS', 'available': True}])
+    monkeypatch.setattr(happ_runtime, 'client_settings',
+                        lambda _device, kind: VLESS if kind == 'vless-reality' else {})
+    identity = core.load_users()[ADMIN]['account_id']
+    happ_pilot.save_rules(identity, 'listed.example.org', 0)
+    for marker in (happ_split_dns.ACCOUNT_MARKER, happ_split_dns.IPV4_ACCOUNT_MARKER):
+        (runtime.data / marker).write_bytes(b'all\n')
+    pilot = runtime.data / happ_split_dns.PARALLEL_ACCOUNT_MARKER
+    pilot.write_text(identity)
+    device = wireguard.get_device(PILOT)
+    digest = hashlib.sha256(device['happ_subscription_nonce'].encode('ascii')).hexdigest()
+    clock = 1800000000
+    monkeypatch.setattr(happ_split_dns, 'time', lambda: clock)
+    trial = runtime.data / happ_split_dns.SYSTEM_DNS_TRIAL
+    client = browser(None)
+    headers = {'User-Agent': f'Happ/6.5.0/{platform}'}
+    urls = [subscription(PILOT, 'bundle'), subscription(PILOT), subscription(SECOND, 'bundle')]
+
+    def read():
+        responses = [client.get(url, headers=headers) for url in urls]
+        assert all(r.status_code == 200 for r in responses)
+        return [(r.get_json(), r.headers.get('routing')) for r in responses]
+
+    baseline = read()
+    for invalid in ('all', digest, f'{digest} {clock + 301}', f'{digest} {clock + 10}\nX'):
+        trial.write_text(invalid)
+        assert not happ_split_dns.system_dns_trial_for(device)
+    trial.write_bytes(f'{digest} {clock + 300}\n'.encode('ascii'))
+    assert not happ_split_dns.system_dns_trial_for({**device, 'safe_internet': True})
+    assert not happ_split_dns.system_dns_trial_for({**device, 'happ_subscription_nonce': 'a' * 64})
+    expected = copy.deepcopy(baseline)
+    for profile in (expected[0][0][0], expected[1][0]):
+        servers = profile['dns']['servers']
+        assert len(servers) == 4 and all(s['skipFallback'] for s in servers[:2])
+        servers[2:] = ['localhost']
+    assert read() == expected
+    clock += 299
+    assert read() == expected
+    clock += 1
+    assert read() == baseline
+    trial.write_text(f'{digest} {clock + 120}')
+    pilot.unlink()
+    assert 'localhost' not in read()[0][0][0]['dns']['servers']
+
+
 def test_global_selector_preserves_family_dns_and_requires_an_exact_value(runtime):
     from wg_panel import happ_split_dns
 

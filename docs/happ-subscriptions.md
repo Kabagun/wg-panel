@@ -77,3 +77,12 @@ group in parallel. Listed names stay on the VPN, even on failure. Other names
 use the direct group. Each provider in the chosen group may see uncached
 queries. The regional, full and family profiles do not participate. Remove
 the selector and refresh the subscription to revert, then reconnect.
+
+For a five-minute system resolver trial inside that pilot, the private file
+`happ_system_dns_trial` accepts the SHA-256 hex digest of one subscription's
+ASCII nonce, a space and a ten-digit Unix expiry in seconds. Only a matching
+device with at most 300 seconds remaining gets `localhost` for unlisted Smart
+A lookups. The listed VPN resolvers stay isolated. The native resolver can
+itself belong to the tunnel. Confirm the actual network path on the client.
+Expiry or removal restores subsequent downloads immediately. Cached profiles
+still need a subscription refresh and reconnect on the client.

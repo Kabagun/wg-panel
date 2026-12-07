@@ -126,6 +126,7 @@ def configure_fallback_network(device, mode, config):
     split_dns, ipv4_only, parallel_dns = happ_split_dns.policy_for(device)
     if not (split_dns or ipv4_only):
         return False
+    system_dns = parallel_dns and happ_split_dns.system_dns_trial_for(device)
     profiles = config if mode == "bundle" else [config]
     changed = False
     for profile in profiles:
@@ -135,7 +136,8 @@ def configure_fallback_network(device, mode, config):
             _apply_standard_routes(profile)
             split = split_dns and profile_mode == "custom"
             happ_split_dns.configure(profile, upstreams if split else profile["dns"]["servers"],
-                                     split=split, ipv4_only=ipv4_only, parallel=parallel_dns)
+                                     split=split, ipv4_only=ipv4_only, parallel=parallel_dns,
+                                     system_dns=system_dns)
             changed = True
     return changed
 
@@ -181,6 +183,7 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
 
     profiles = []
     split_dns, ipv4_only, parallel_dns = happ_split_dns.policy_for(device)
+    system_dns = parallel_dns and happ_split_dns.system_dns_trial_for(device)
     with core._wireguard_lock:
         if dns_trial_first_profile and not device["safe_internet"]:
             return _smart_test_profiles(device, sources["custom"], rules, dns_trial_first_profile,
@@ -203,8 +206,8 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
             if split or ipv4_only:
                 for profile in mode_profiles:
                     upstreams = sources[mode]["dns"]["servers"] if split else profile["dns"]["servers"]
-                    happ_split_dns.configure(profile, upstreams, split=split,
-                                             ipv4_only=ipv4_only, parallel=parallel_dns)
+                    happ_split_dns.configure(profile, upstreams, split=split, ipv4_only=ipv4_only,
+                                             parallel=parallel_dns, system_dns=system_dns)
             profiles.extend(mode_profiles)
     return profiles
 

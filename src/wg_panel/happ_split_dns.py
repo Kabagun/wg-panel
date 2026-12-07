@@ -1,8 +1,10 @@
 """DNS routing and address-family rollout for ordinary Happ profiles."""
 
+import hashlib
 import re
 from ipaddress import ip_interface
 from pathlib import Path
+from time import time
 
 from . import core
 from .happ_dns import resolver_ip
@@ -10,6 +12,8 @@ from .happ_dns import resolver_ip
 ACCOUNT_MARKER = "happ_split_dns_account"
 IPV4_ACCOUNT_MARKER = "happ_ipv4_account"
 PARALLEL_ACCOUNT_MARKER = "happ_parallel_dns_account"
+SYSTEM_DNS_TRIAL = "happ_system_dns_trial"
+TRIAL_SECONDS = 300
 
 
 def enabled_for(device, marker_name=ACCOUNT_MARKER):
@@ -36,7 +40,22 @@ def policy_for(device):
     return split, ipv4, parallel
 
 
-def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False):
+def system_dns_trial_for(device):
+    """Require a current subscription and a bounded, unexpired server-side trial."""
+    nonce = device.get("happ_subscription_nonce")
+    if device["safe_internet"] or not isinstance(nonce, str) or not re.fullmatch("[a-f0-9]{64}", nonce):
+        return False
+    try:
+        with (Path(core.DATA_DIR) / SYSTEM_DNS_TRIAL).open("rb") as marker:
+            match = re.fullmatch(rb"([0-9a-f]{64}) ([0-9]{10})\n?", marker.read(77))
+    except OSError:
+        return False
+    if match is None or not 0 < int(match[2]) - time() <= TRIAL_SECONDS:
+        return False
+    return match[1] == hashlib.sha256(nonce.encode("ascii")).hexdigest().encode("ascii")
+
+
+def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False, system_dns=False):
     """Filter ordinary DNS at the tunnel while preserving the mode's resolver routes."""
     rules = profile["routing"]["rules"]
     domains = list(dict.fromkeys(
@@ -58,13 +77,16 @@ def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False
     if vpn_ipv4_only:
         vpn_server["queryStrategy"] = "UseIPv4"
     servers = [{"address": address, **vpn_server} for address in addresses if domains]
-    servers.extend({"address": address, "tag": default_dns} for address in addresses)
+    parallel = parallel and split and ipv4_only
+    if system_dns and parallel:
+        servers.append("localhost")
+    else:
+        servers.extend({"address": address, "tag": default_dns} for address in addresses)
     old_dns_tag = profile.get("dns", {}).get("tag")
     profile["dns"] = {
         "servers": servers, "queryStrategy": "UseIPv4" if ipv4_only else "UseIP",
         "disableFallbackIfMatch": True,
     }
-    parallel = parallel and split and ipv4_only
     if parallel:
         profile["dns"]["enableParallelQuery"] = True
 
@@ -80,8 +102,7 @@ def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False
             query_rules.append({"domain": domains, "qType": empty_types, "action": "return", "rCode": 0})
         # Never forward a listed name's auxiliary queries through the direct resolver.
         query_rules.append({"domain": domains, "action": "return", "rCode": 5})
-    # Route remaining A queries through the built-in direct resolver group so
-    # both servers can answer. Listed names must match the VPN rules first.
+    # Listed names must match the VPN rules before the default A resolver.
     if not split or parallel:
         query_rules.append({"qType": "1", "action": "hijack"})
     query_rules.append({"action": "direct"})
