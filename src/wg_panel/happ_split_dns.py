@@ -12,14 +12,17 @@ from .happ_dns import resolver_ip
 ACCOUNT_MARKER = "happ_split_dns_account"
 IPV4_ACCOUNT_MARKER = "happ_ipv4_account"
 PARALLEL_ACCOUNT_MARKER = "happ_parallel_dns_account"
+RECOVERY_ACCOUNT_MARKER = "happ_recovery_dns_account"
 SYSTEM_DNS_DEVICES = "happ_system_dns_devices"
 SYSTEM_DNS_TRIAL = "happ_system_dns_trial"
 TRIAL_SECONDS = 300
 SMART_PRIMARY_TIMEOUT_MS = 1000
+TCP_RETRY_TIMEOUT_MS = 3500
+RECOVERY_BACKUP_TIMEOUT_MS = 3000
 
 
 def enabled_for(device, marker_name=ACCOUNT_MARKER):
-    """The parallel DNS pilot only accepts a single immutable account ID."""
+    """Experimental policies only accept one immutable account ID."""
     if device["safe_internet"]:
         return False
     try:
@@ -38,8 +41,9 @@ def enabled_for(device, marker_name=ACCOUNT_MARKER):
 def policy_for(device):
     split = enabled_for(device)
     ipv4 = enabled_for(device, IPV4_ACCOUNT_MARKER)
-    parallel = split and ipv4 and enabled_for(device, PARALLEL_ACCOUNT_MARKER)
-    return split, ipv4, parallel
+    recovery = split and ipv4 and enabled_for(device, RECOVERY_ACCOUNT_MARKER)
+    parallel = split and ipv4 and not recovery and enabled_for(device, PARALLEL_ACCOUNT_MARKER)
+    return split, ipv4, parallel, recovery
 
 
 def _subscription_digest(device):
@@ -50,7 +54,7 @@ def _subscription_digest(device):
 
 
 def system_dns_for(device):
-    """Allow individual subscriptions inside the parallel pilot to opt in or roll back."""
+    """Allow individual pilot subscriptions to opt in or roll back."""
     digest = _subscription_digest(device)
     if digest is None:
         return False
@@ -77,15 +81,24 @@ def system_dns_trial_for(device):
     return match[1] == _subscription_digest(device)
 
 
-def _resolver_group(addresses, *, fast_retry, **options):
+def _resolver_group(addresses, *, fast_retry, tcp_retry, recovery, **options):
     servers = [{"address": address, **options} for address in addresses]
     if fast_retry:
-        # Limit only the primary. The backup keeps Xray's full response window.
         servers[0]["timeoutMs"] = SMART_PRIMARY_TIMEOUT_MS
+    if tcp_retry:
+        # A cached UDP flow can outlive its network. tcp:// opens a fresh
+        # routed connection. tcp+local:// would bypass the outbound tag.
+        if recovery:
+            servers[1]["timeoutMs"] = RECOVERY_BACKUP_TIMEOUT_MS
+            servers.append({"address": "tcp://" + addresses[0], **options})
+        else:
+            servers.insert(1, {"address": "tcp://" + addresses[1],
+                               "timeoutMs": TCP_RETRY_TIMEOUT_MS, **options})
     return servers
 
 
-def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False, system_dns=False):
+def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False, system_dns=False,
+              recovery=False):
     """Filter ordinary DNS at the tunnel while preserving the mode's resolver routes."""
     rules = profile["routing"]["rules"]
     domains = list(dict.fromkeys(
@@ -106,13 +119,18 @@ def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False
     vpn_server = {"domains": domains, "skipFallback": True, "tag": vpn_dns}
     if vpn_ipv4_only:
         vpn_server["queryStrategy"] = "UseIPv4"
-    parallel = parallel and split and ipv4_only
+    recovery = recovery and split and ipv4_only
+    parallel = parallel and split and ipv4_only and not recovery
     fast_retry = split and ipv4_only and not parallel and len(set(addresses)) > 1
-    servers = _resolver_group(addresses, fast_retry=fast_retry, **vpn_server) if domains else []
-    if system_dns and parallel:
+    tcp_retry = (ipv4_only and not parallel and len(addresses) == len(set(addresses)) == 2
+                 and all(ip_interface(address).version == 4 for address in addresses))
+    retry = {"fast_retry": fast_retry, "tcp_retry": tcp_retry, "recovery": recovery}
+    servers = _resolver_group(addresses, **retry, **vpn_server) if domains else []
+    local = system_dns and (parallel or recovery)
+    if local:
         servers.append("localhost")
     else:
-        servers.extend(_resolver_group(addresses, fast_retry=fast_retry, tag=default_dns))
+        servers.extend(_resolver_group(addresses, **retry, tag=default_dns))
     old_dns_tag = profile.get("dns", {}).get("tag")
     profile["dns"] = {
         "servers": servers, "queryStrategy": "UseIPv4" if ipv4_only else "UseIP",
@@ -135,7 +153,7 @@ def configure(profile, upstreams, *, split=True, ipv4_only=False, parallel=False
         query_rules.append({"domain": domains, "action": "return", "rCode": 5})
     # Listed names must match the VPN rules before the default A resolver.
     # A raw forward uses only rewriteAddress and cannot retry the next resolver.
-    if not split or parallel or fast_retry:
+    if not split or parallel or fast_retry or local:
         query_rules.append({"qType": "1", "action": "hijack"})
     query_rules.append({"action": "direct"})
     profile["outbounds"] = [out for out in profile["outbounds"] if out["tag"] != "dns-out"]

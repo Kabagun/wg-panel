@@ -11,10 +11,9 @@ from types import SimpleNamespace
 
 import pytest
 from flask import url_for
+from test_dashboard import DashboardHTML
 from werkzeug.datastructures import MultiDict
 
-from test_dashboard import DashboardHTML
-from wg_panel.i18n import t
 from wg_panel import (
     account_policy,
     app,
@@ -29,6 +28,7 @@ from wg_panel import (
 )
 from wg_panel.dns_enforcement import SafeDnsEnforcementError
 from wg_panel.happ_config import MODES
+from wg_panel.i18n import t
 from wg_panel.routes import devices as device_routes
 from wg_panel.routes import happ as happ_routes
 
@@ -341,8 +341,9 @@ def test_bundle_contains_three_distinct_transport_identities_and_shared_dns(runt
 
 
 def test_vless_bundle_pairs_wireguard_with_default_network_settings(runtime, monkeypatch):
-    from wg_panel import happ_runtime
     from test_happ_transports import VLESS
+
+    from wg_panel import happ_runtime
 
     identity = core.load_users()[ADMIN]['account_id']
     happ_pilot.save_rules(identity, 'ai.example.org\n192.0.2.0/24', 0)
@@ -419,8 +420,9 @@ def test_vless_bundle_pairs_wireguard_with_default_network_settings(runtime, mon
     ('Happ/3.2.0/Android', 'vless'),
 ])
 def test_platform_subscription_overrides_hysteria_default(runtime, monkeypatch, user_agent, protocol):
-    from wg_panel import happ_runtime
     from test_happ_transports import HYS, VLESS
+
+    from wg_panel import happ_runtime
 
     monkeypatch.setattr(happ_runtime, 'settings', lambda: {'client_transport': 'hysteria2'})
     monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
@@ -540,9 +542,11 @@ def test_smart_empty_domain_list_only_shortens_timeout_if_a_backup_exists(resolv
     }
     happ_split_dns.configure(profile, resolvers, split=True, ipv4_only=True)
     servers = profile['dns']['servers']
-    assert [s['address'] for s in servers] == resolvers
+    addresses = [resolvers[0], 'tcp://' + resolvers[1], resolvers[1]] if retry else resolvers
+    assert [s['address'] for s in servers] == addresses
     assert all(s['tag'] == 'split-dns-direct' for s in servers)
-    assert [s.get('timeoutMs') for s in servers] == ([1000, None] if retry else [None] * len(resolvers))
+    assert [s.get('timeoutMs') for s in servers] == (
+        [1000, 3500, None] if retry else [None] * len(resolvers))
     dns = next(o for o in profile['outbounds'] if o['tag'] == 'dns-out')
     assert ({'qType': '1', 'action': 'hijack'} in dns['settings']['rules']) == retry
     assert dns['settings']['rewriteAddress'] == resolvers[0]
@@ -642,13 +646,19 @@ def test_global_network_policy_reaches_regular_accounts_and_downloads(
         assert dns['disableFallbackIfMatch']
         servers = dns['servers']
         assert all(isinstance(server, dict) for server in servers)
+        assert len(servers) == (6 if smart else 3)
+        for i in range(0, len(servers), 3):
+            first, tcp, last = servers[i:i + 3]
+            assert first['address'] != last['address']
+            assert first.get('timeoutMs') == (1000 if smart else None)
+            assert 'timeoutMs' not in last
+            assert tcp == {**last, 'address': 'tcp://' + last['address'], 'timeoutMs': 3500}
         if not smart:
-            assert all('timeoutMs' not in server for server in servers)
+            assert all(s['tag'] == 'ipv4-dns-vpn' for s in servers)
             return
-        assert [server.get('timeoutMs') for server in servers] == [1000, None, 1000, None]
-        assert [server['tag'] for server in servers] == ['split-dns-vpn'] * 2 + ['split-dns-direct'] * 2
-        assert all(server['skipFallback'] for server in servers[:2])
-        assert len({server['address'] for server in servers}) == 2
+        assert [s['tag'] for s in servers] == ['split-dns-vpn'] * 3 + ['split-dns-direct'] * 3
+        assert all(server['skipFallback'] for server in servers[:3])
+        assert len({server['address'].removeprefix('tcp://') for server in servers}) == 2
         outbound = next(o for o in profile['outbounds'] if o['tag'] == 'dns-out')
         queries = outbound['settings']['rules']
         assert queries[1:] == [
@@ -666,7 +676,7 @@ def test_global_network_policy_reaches_regular_accounts_and_downloads(
         assert outs['vpn']['targetStrategy'] == 'ForceIPv4'
         assert outs['dns-out']['streamSettings']['sockopt']['dialerProxy'] == ('direct' if smart else 'vpn')
         assert [s['domains'] for s in profile['dns']['servers'] if 'domains' in s] == (
-            [['domain:listed.example.org']] * 2 if smart else [])
+            [['domain:listed.example.org']] * 3 if smart else [])
     for mode in MODES:
         single = client.get(subscription(FOREIGN, mode), headers=headers)
         assert single.status_code == 200
@@ -715,6 +725,8 @@ def test_parallel_dns_pilot_only_changes_smart_for_the_selected_account(
             assert 'enableParallelQuery' not in smart['dns']
             assert smart['dns']['disableFallbackIfMatch']
             smart['dns']['enableParallelQuery'] = True
+            smart['dns']['servers'] = [
+                s for s in smart['dns']['servers'] if not s['address'].startswith('tcp://')]
             for server in smart['dns']['servers']:
                 server.pop('timeoutMs', None)
             dns = next(o for o in smart['outbounds'] if o['tag'] == 'dns-out')
@@ -730,23 +742,26 @@ def test_parallel_dns_pilot_only_changes_smart_for_the_selected_account(
     assert client.get(urls[0], headers=headers).data == before[0].data
 
 
-def test_parallel_dns_requires_an_exact_account_and_both_standard_policies(runtime):
+@pytest.mark.parametrize('marker_name, index', [
+    ('PARALLEL_ACCOUNT_MARKER', 2), ('RECOVERY_ACCOUNT_MARKER', 3),
+])
+def test_dns_pilots_require_an_exact_account_and_both_standard_policies(runtime, marker_name, index):
     from wg_panel import happ_split_dns
 
     device = wireguard.get_device(PILOT)
     identity = core.load_users()[ADMIN]['account_id']
-    pilot = runtime.data / happ_split_dns.PARALLEL_ACCOUNT_MARKER
+    pilot = runtime.data / getattr(happ_split_dns, marker_name)
     pilot.write_text(identity)
-    assert not happ_split_dns.policy_for(device)[2]
+    assert not happ_split_dns.policy_for(device)[index]
     (runtime.data / happ_split_dns.ACCOUNT_MARKER).write_text('all')
-    assert not happ_split_dns.policy_for(device)[2]
+    assert not happ_split_dns.policy_for(device)[index]
     (runtime.data / happ_split_dns.IPV4_ACCOUNT_MARKER).write_text('all')
-    assert happ_split_dns.policy_for(device)[2]
-    assert not happ_split_dns.policy_for({**device, 'safe_internet': True})[2]
-    assert not happ_split_dns.policy_for(wireguard.get_device(FOREIGN))[2]
+    assert happ_split_dns.policy_for(device)[index]
+    assert not happ_split_dns.policy_for({**device, 'safe_internet': True})[index]
+    assert not happ_split_dns.policy_for(wireguard.get_device(FOREIGN))[index]
     for invalid in ('all', 'all\n', identity + '\nextra', '', 'x' * 64):
         pilot.write_text(invalid)
-        assert not happ_split_dns.policy_for(device)[2]
+        assert not happ_split_dns.policy_for(device)[index]
 
 
 @pytest.mark.parametrize('platform', ['iOS', 'Windows'])
@@ -803,8 +818,9 @@ def test_system_dns_trial_expires_and_only_affects_one_smart_subscription(
 
 
 @pytest.mark.parametrize('platform', ['iOS', 'Windows', 'Android'])
+@pytest.mark.parametrize('recovery', [False, True])
 def test_system_dns_opt_in_is_per_subscription_with_independent_rollback(
-        runtime, monkeypatch, platform):
+        runtime, monkeypatch, platform, recovery):
     from test_happ_transports import VLESS
 
     from wg_panel import happ_runtime, happ_split_dns
@@ -817,7 +833,8 @@ def test_system_dns_opt_in_is_per_subscription_with_independent_rollback(
     happ_pilot.save_rules(identity, 'listed.example.org', 0)
     for marker in (happ_split_dns.ACCOUNT_MARKER, happ_split_dns.IPV4_ACCOUNT_MARKER):
         (runtime.data / marker).write_bytes(b'all\n')
-    pilot = runtime.data / happ_split_dns.PARALLEL_ACCOUNT_MARKER
+    pilot = runtime.data / (happ_split_dns.RECOVERY_ACCOUNT_MARKER if recovery
+                            else happ_split_dns.PARALLEL_ACCOUNT_MARKER)
     pilot.write_text(identity)
     devices = [wireguard.get_device(name) for name in (PILOT, SECOND, FOREIGN)]
     keys = [hashlib.sha256(d['happ_subscription_nonce'].encode('ascii')).hexdigest().encode('ascii')
@@ -834,6 +851,26 @@ def test_system_dns_opt_in_is_per_subscription_with_independent_rollback(
         return [(r.get_json(), r.headers.get('routing')) for r in responses]
 
     baseline = read()
+    if recovery:
+        regular = baseline[2][0][0]['dns']
+        assert regular['servers'][1]['address'].startswith('tcp://')
+        assert 'enableParallelQuery' not in regular
+        smart = baseline[0][0][0]['dns']
+        assert 'enableParallelQuery' not in smart and smart['disableFallbackIfMatch']
+        assert len(smart['servers']) == 6
+        for i in (0, 3):
+            first, backup, tcp = smart['servers'][i:i + 3]
+            assert first['timeoutMs'] == 1000 and backup['timeoutMs'] == 3000
+            assert first['address'] != backup['address']
+            assert tcp == {**{k: v for k, v in first.items() if k != 'timeoutMs'},
+                           'address': 'tcp://' + first['address']}
+            assert ('domains' in tcp) == (i == 0)
+        for p in baseline[0][0][1:]:
+            assert p['dns']['servers'][1]['address'].startswith('tcp://')
+        older = runtime.data / happ_split_dns.PARALLEL_ACCOUNT_MARKER
+        older.write_text(identity)
+        assert read() == baseline
+        older.unlink()
     for invalid in (b'all', b'', keys[0] + b'\nx', b'\n' + keys[0], (keys[0] + b'\n') * 64):
         selector.write_bytes(invalid)
         assert not happ_split_dns.system_dns_for(devices[0])
@@ -841,13 +878,14 @@ def test_system_dns_opt_in_is_per_subscription_with_independent_rollback(
     assert not happ_split_dns.system_dns_for({**devices[0], 'safe_internet': True})
     assert not happ_split_dns.system_dns_for({**devices[0], 'happ_subscription_nonce': 'invalid'})
     expected = copy.deepcopy(baseline)
+    count = 3 if recovery else 2
     for profile in (expected[0][0][0], expected[1][0][0],
                     expected[urls.index(subscription(PILOT, 'custom'))][0]):
-        profile['dns']['servers'][2:] = ['localhost']
+        profile['dns']['servers'][count:] = ['localhost']
     assert read() == expected
     selector.write_bytes(keys[1])
     expected = copy.deepcopy(baseline)
-    expected[1][0][0]['dns']['servers'][2:] = ['localhost']
+    expected[1][0][0]['dns']['servers'][count:] = ['localhost']
     assert read() == expected
     pilot.unlink()
     assert 'localhost' not in read()[1][0][0]['dns']['servers']
@@ -870,8 +908,9 @@ def test_global_selector_preserves_family_dns_and_requires_an_exact_value(runtim
 
 
 def test_xray_dns_trial_affects_only_matching_subscription(runtime, monkeypatch):
-    from wg_panel import happ_runtime, happ_subscription_profiles
     from test_happ_transports import VLESS
+
+    from wg_panel import happ_runtime, happ_subscription_profiles
 
     monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
         {'id': 'vless-reality', 'title': 'VLESS', 'available': True}])

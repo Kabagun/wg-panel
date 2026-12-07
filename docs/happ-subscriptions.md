@@ -69,13 +69,27 @@ literal addresses, and block detected QUIC. The archived family profiles keep
 their dedicated resolver. Updated profiles take effect on subscription refresh
 and reconnect.
 
-For ordinary Smart profiles with both policies and two distinct resolvers,
-Xray handles IPv4 address queries in order within the selected group. A
-successful address from the first resolver ends the lookup. If that resolver
-fails or has no usable address, Xray can try the next one. The first resolver
-gets 1 second and the backup keeps its default timeout. Listed names stay on
-the VPN even if both providers fail. Other record types keep their existing
-rules. Clients using their own encrypted DNS may bypass these rules.
+With the IPv4 policy and exactly two distinct IPv4 resolvers, ordinary profiles
+resolve A queries within their selected group. A successful first response ends
+the lookup. The primary UDP timeout is one second for split Smart DNS and the
+core default for the other modes. If the primary fails, Xray opens a fresh
+TCP connection to the second resolver on the same route. This avoids reusing
+a UDP flow left behind by a network change. The TCP attempt has 3.5 seconds
+for the connection and reply. The original UDP backup still runs with its full
+timeout if TCP fails. If both the primary and TCP are unreachable, this can
+add up to 3.5 seconds before that backup. Plain DNS over TCP does not encrypt
+direct lookups. Listed names stay on the VPN even if all attempts fail. Other
+record types keep their existing rules. Apps using encrypted DNS can bypass them.
+
+For the separate Smart recovery trial, set the private file
+`happ_recovery_dns_account` to a single immutable account ID. The selector
+rejects `all` and requires both split DNS and IPv4. It takes precedence over
+the parallel pilot. Each two-resolver group first tries UDP for one second,
+then the second resolver over UDP for three seconds, then a fresh TCP
+connection to the first resolver with the core default timeout. This schedules
+a later attempt during a brief network interruption. Remove the selector to
+return to the previous policy. Refresh the subscription and reconnect after
+either change. These settings cannot restore a disconnected cellular session.
 
 For the Smart parallel DNS pilot, set the private data file
 `happ_parallel_dns_account` to one immutable account ID. The selector rejects
@@ -86,14 +100,16 @@ use the direct group. Each provider in the chosen group may see uncached
 queries. The regional, full and family profiles do not participate. Remove
 the selector and refresh the subscription to revert, then reconnect.
 
-Inside that pilot, list subscriptions in the private data file
+Inside either Smart pilot, list subscriptions in the private data file
 `happ_system_dns_devices` to use the system resolver for unlisted Smart A
 lookups. Each line holds the lowercase SHA-256 hex digest of one subscription's
 ASCII nonce. The file accepts up to 4096 bytes. An invalid list enables no
 persistent overrides. Rotating the nonce ends that subscription's opt-in.
 Remove a line to roll back one device, then refresh and reconnect it. VPN
-names keep the two isolated resolvers. Check the effective system resolver
-on each client because it may point back to the tunnel.
+names keep the isolated VPN group. An unlisted A lookup goes only to the OS,
+with no public fallback in Xray. This does not cover auxiliary record types.
+The effective OS resolver may point back to the tunnel. Verify the actual
+resolver and routes separately on clients running a corporate VPN.
 
 For a separate five-minute system resolver trial inside that pilot, the private file
 `happ_system_dns_trial` accepts the SHA-256 hex digest of one subscription's

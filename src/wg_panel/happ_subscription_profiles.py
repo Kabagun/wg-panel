@@ -123,10 +123,10 @@ def _apply_standard_routes(profile):
 
 def configure_fallback_network(device, mode, config):
     """Apply active policies to single downloads and ordinary non-REALITY bundles."""
-    split_dns, ipv4_only, parallel_dns = happ_split_dns.policy_for(device)
+    split_dns, ipv4_only, parallel_dns, recovery = happ_split_dns.policy_for(device)
     if not (split_dns or ipv4_only):
         return False
-    system_dns = parallel_dns and happ_split_dns.system_dns_for(device)
+    system_dns = (parallel_dns or recovery) and happ_split_dns.system_dns_for(device)
     profiles = config if mode == "bundle" else [config]
     changed = False
     for profile in profiles:
@@ -137,7 +137,7 @@ def configure_fallback_network(device, mode, config):
             split = split_dns and profile_mode == "custom"
             happ_split_dns.configure(profile, upstreams if split else profile["dns"]["servers"],
                                      split=split, ipv4_only=ipv4_only, parallel=parallel_dns,
-                                     system_dns=system_dns)
+                                     system_dns=system_dns, recovery=recovery)
             changed = True
     return changed
 
@@ -182,8 +182,8 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
         return None
 
     profiles = []
-    split_dns, ipv4_only, parallel_dns = happ_split_dns.policy_for(device)
-    system_dns = parallel_dns and happ_split_dns.system_dns_for(device)
+    split_dns, ipv4_only, parallel_dns, recovery = happ_split_dns.policy_for(device)
+    system_dns = (parallel_dns or recovery) and happ_split_dns.system_dns_for(device)
     with core._wireguard_lock:
         if dns_trial_first_profile and not device["safe_internet"]:
             return _smart_test_profiles(device, sources["custom"], rules, dns_trial_first_profile,
@@ -207,7 +207,8 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
                 for profile in mode_profiles:
                     upstreams = sources[mode]["dns"]["servers"] if split else profile["dns"]["servers"]
                     happ_split_dns.configure(profile, upstreams, split=split, ipv4_only=ipv4_only,
-                                             parallel=parallel_dns, system_dns=system_dns)
+                                             parallel=parallel_dns, system_dns=system_dns,
+                                             recovery=recovery)
             profiles.extend(mode_profiles)
     return profiles
 
