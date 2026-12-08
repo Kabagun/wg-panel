@@ -15,6 +15,7 @@ PARALLEL_ACCOUNT_MARKER = "happ_parallel_dns_account"
 RECOVERY_ACCOUNT_MARKER = "happ_recovery_dns_account"
 SYSTEM_DNS_DEVICES = "happ_system_dns_devices"
 SYSTEM_DNS_TRIAL = "happ_system_dns_trial"
+WINDOWS_TUN_TRIAL = "happ_windows_tun_trial"
 TRIAL_SECONDS = 300
 SMART_PRIMARY_TIMEOUT_MS = 1000
 TCP_RETRY_TIMEOUT_MS = 3500
@@ -79,6 +80,17 @@ def system_dns_trial_for(device):
     if match is None or not 0 < int(match[2]) - time() <= TRIAL_SECONDS:
         return False
     return match[1] == _subscription_digest(device)
+
+
+def windows_tun_trial_for(device):
+    digest = _subscription_digest(device)
+    if digest is None:
+        return False
+    try:
+        with (Path(core.DATA_DIR) / WINDOWS_TUN_TRIAL).open("rb") as marker:
+            return marker.read(66).removesuffix(b"\n") == digest
+    except OSError:
+        return False
 
 
 def _resolver_group(addresses, *, fast_retry, tcp_retry, recovery, **options):

@@ -120,3 +120,10 @@ itself belong to the tunnel. Confirm the actual network path on the client.
 Expiry or removal ends the trial on subsequent downloads, leaving any
 persistent opt-ins in effect. Cached profiles
 still need a subscription refresh and reconnect on the client.
+
+The private `happ_windows_tun_trial` file accepts one subscription nonce digest,
+in the same lowercase SHA-256 form. It appends **Умный VPN · DNS системы** to
+that device's ordinary Windows bundle. The trial uses an inline IPv4 Xray TUN
+without an adapter DNS assignment or a catch-all port 53 rule. The two public
+resolver addresses and the existing Smart domain rules still use WireGuard.
+Remove the marker and refresh the subscription to withdraw the trial profile.

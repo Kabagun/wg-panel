@@ -894,6 +894,64 @@ def test_system_dns_opt_in_is_per_subscription_with_independent_rollback(
     assert read() == baseline
 
 
+@pytest.mark.parametrize("system_dns", [False, True])
+def test_windows_tun_trial_appends_only_to_selected_windows_bundle(runtime, system_dns):
+    from wg_panel import happ_split_dns
+    from wg_panel.happ_subscription_profiles import WINDOWS_TUN_TRIAL_LABEL
+
+    identity = core.load_users()[ADMIN]['account_id']
+    happ_pilot.save_rules(identity, 'listed.example.org', 0)
+    target = subscription(PILOT, 'bundle')
+    sibling = subscription(SECOND, 'bundle')
+    single_mode = subscription(PILOT, 'custom')
+    windows = {'User-Agent': 'Happ/4.8.17/Windows'}
+    ios = {'User-Agent': 'Happ/4.8.17/iOS'}
+    client = browser(None)
+    android = {'User-Agent': 'Happ/3.2.0/Android'}
+    cases = [(target, windows), (sibling, windows), (target, ios), (target, android),
+             (single_mode, windows)]
+    nonce = wireguard.get_device(PILOT)['happ_subscription_nonce']
+    digest = hashlib.sha256(nonce.encode('ascii')).hexdigest()
+    if system_dns:
+        for name in (happ_split_dns.ACCOUNT_MARKER, happ_split_dns.IPV4_ACCOUNT_MARKER):
+            (runtime.data / name).write_bytes(b'all')
+        (runtime.data / happ_split_dns.RECOVERY_ACCOUNT_MARKER).write_text(identity)
+        (runtime.data / happ_split_dns.SYSTEM_DNS_DEVICES).write_text(digest)
+
+    def fetch():
+        responses = [client.get(url, headers=headers) for url, headers in cases]
+        assert all(response.status_code == 200 for response in responses)
+        return responses
+
+    before = fetch()
+    if system_dns:
+        assert any(p['dns']['servers'][-1] == 'localhost' for p in before[0].get_json())
+    marker = runtime.data / happ_split_dns.WINDOWS_TUN_TRIAL
+    marker.write_text(digest + '\n', encoding='ascii', newline='\n')
+    after = fetch()
+    assert [r.data for r in after[1:]] == [r.data for r in before[1:]]
+    assert after[0].headers['routing'] == before[0].headers['routing']
+    assert after[0].get_json()[:-1] == before[0].get_json()
+    trial = after[0].get_json()[-1]
+    assert trial['remarks'] == WINDOWS_TUN_TRIAL_LABEL
+    assert 'dns' not in trial
+    assert not any(out['tag'] == 'dns-out' for out in trial['outbounds'])
+    rules = trial['routing']['rules']
+    assert rules[0] == {
+        'type': 'field', 'ip': ['1.1.1.1/32', '8.8.8.8/32'], 'outboundTag': 'vpn',
+    }
+    assert not any(rule.get('port') == '53' and 'ip' not in rule for rule in rules)
+    assert not any('split-dns-direct' in rule.get('inboundTag', ()) for rule in rules)
+    assert any('domain:listed.example.org' in rule.get('domain', ())
+               and rule['outboundTag'] == 'vpn' for rule in rules)
+    tun, = [inbound for inbound in trial['inbounds'] if inbound['protocol'] == 'tun']
+    assert tun['settings']['dns'] == tun['settings']['autoSystemWfpBlockLeak'] == []
+    assert tun['settings']['autoSystemRoutingTable'] == ['0.0.0.0/1', '128.0.0.0/1']
+    assert tun['sniffing']['routeOnly'] is True
+    marker.write_text('all', encoding='ascii')
+    assert fetch()[0].data == before[0].data
+
+
 def test_global_selector_preserves_family_dns_and_requires_an_exact_value(runtime):
     from wg_panel import happ_split_dns
 

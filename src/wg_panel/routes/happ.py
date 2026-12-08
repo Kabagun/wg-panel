@@ -144,6 +144,7 @@ def _response(device, mode, rules):
     from ..happ_runtime import settings
     from ..happ_subscription_info import subscription_title
     from ..happ_subscription_profiles import (
+        append_windows_tun_trial,
         configure_fallback_network,
         default_routing_header,
         standard_profiles,
@@ -180,6 +181,8 @@ def _response(device, mode, rules):
             routing = happ_pilot.routing_header(device, mode, config)
     if comparison is None and standard is None and configure_fallback_network(device, mode, config):
         routing = default_routing_header(routing)
+    if mode == 'bundle' and platform == 'windows' and comparison is None:
+        config = append_windows_tun_trial(device, config)
     response = Response(json.dumps(config, ensure_ascii=False, indent=2),
                         content_type='application/json; charset=utf-8')
     response.headers.set('Content-Disposition', 'attachment',

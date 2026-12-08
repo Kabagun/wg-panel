@@ -20,6 +20,8 @@ _LABELS = {
 _ROUTING_PREFIX = "happ://routing/onadd/"
 DEFAULT_ROUTING_STRATEGY = "IPIfNonMatch"
 XRAY_DNS_TRIAL = "happ_xray_dns_trial"
+WINDOWS_TUN_TRIAL_LABEL = "🇫🇮 🧠 Умный VPN · DNS системы"
+PUBLIC_DNS_ROUTES = ["1.1.1.1/32", "8.8.8.8/32"]
 
 
 def _vpn_outbound(profile):
@@ -57,6 +59,53 @@ def _keep_client_resolved_routes(profile):
         sniffing = inbound.get("sniffing", {})
         if sniffing.get("enabled"):
             sniffing["routeOnly"] = True
+
+
+def append_windows_tun_trial(device, profiles):
+    if not happ_split_dns.windows_tun_trial_for(device):
+        return profiles
+    smart_labels = {_LABELS["custom"][0], server_profile_label("custom")}
+    source = next((profile for profile in profiles
+                   if profile.get("remarks") in smart_labels
+                   and _vpn_outbound(profile)["protocol"] == "wireguard"), None)
+    if source is None:
+        return profiles
+
+    trial = deepcopy(source)
+    dns = trial.pop("dns", {})
+    dns_tags = {dns.get("tag")}
+    # The system resolver has no server tag, but its direct rule is still present.
+    if "localhost" in dns.get("servers", ()):
+        dns_tags.add("split-dns-direct")
+    dns_tags.update(server.get("tag") for server in dns.get("servers", ())
+                    if isinstance(server, dict))
+    dns_tags.discard(None)
+    rules = trial["routing"]["rules"]
+    rules[:] = [
+        {"type": "field", "ip": list(PUBLIC_DNS_ROUTES), "outboundTag": "vpn"},
+        *(rule for rule in rules if rule["outboundTag"] != "dns-out"
+          and not dns_tags.intersection(rule.get("inboundTag", ()))
+          and not (rule.get("port") == "53" and "ip" not in rule)),
+    ]
+    _keep_client_resolved_routes(trial)
+    trial["outbounds"][:] = [out for out in trial["outbounds"] if out["tag"] != "dns-out"]
+    direct = next(out for out in trial["outbounds"] if out["tag"] == "direct")
+    direct["settings"]["domainStrategy"] = "AsIs"
+    trial["inbounds"].append({
+        "tag": "windows-system-tun",
+        "protocol": "tun",
+        "settings": {
+            "name": "happ-system-dns",
+            "gateway": ["198.18.255.13/30"],
+            "dns": [],
+            "autoSystemRoutingTable": ["0.0.0.0/1", "128.0.0.0/1"],
+            "autoSystemWfpBlockLeak": [],
+        },
+        "sniffing": {"enabled": True, "destOverride": ["http", "tls", "quic"], "routeOnly": True},
+    })
+    trial["remarks"] = WINDOWS_TUN_TRIAL_LABEL
+    trial.setdefault("meta", {})["serverDescription"] = "Тест системного DNS в Windows"
+    return [*profiles, trial]
 
 
 def _replace_dns(profile, dns):
