@@ -91,6 +91,17 @@ a later attempt during a brief network interruption. Remove the selector to
 return to the previous policy. Refresh the subscription and reconnect after
 either change. These settings cannot restore a disconnected cellular session.
 
+For the DoH trial, set the private file `happ_doh_account` to one immutable account
+ID. The selector rejects `all`. In standard modes with tagged public DNS, the
+native routing header requests DoH with a bootstrap IP. Xray also uses HTTPS
+for tagged public lookups, retaining the existing outbound tags, filters and
+any explicit system resolver. Duplicate TCP retries collapse to one HTTPS
+endpoint per provider and route. Other DNS record types forwarded by the DNS
+outbound can still use port 53. Native encrypted DNS may bypass Xray's
+per-domain resolver selection and record filtering. Check the effective tunnel
+settings and client timings after refresh and reconnect. Remove the selector
+and refresh/reconnect to restore the previous policy.
+
 For the Smart parallel DNS pilot, set the private data file
 `happ_parallel_dns_account` to one immutable account ID. The selector rejects
 `all` and requires both policies above. The existing Smart profile sends A

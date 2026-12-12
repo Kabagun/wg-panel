@@ -1,6 +1,8 @@
 """DNS routing and address-family rollout for ordinary Happ profiles."""
 
+import base64
 import hashlib
+import json
 import re
 from ipaddress import ip_interface
 from pathlib import Path
@@ -13,6 +15,9 @@ ACCOUNT_MARKER = "happ_split_dns_account"
 IPV4_ACCOUNT_MARKER = "happ_ipv4_account"
 PARALLEL_ACCOUNT_MARKER = "happ_parallel_dns_account"
 RECOVERY_ACCOUNT_MARKER = "happ_recovery_dns_account"
+DOH_ACCOUNT_MARKER = "happ_doh_account"
+_DOH_HOSTS = {"1.1.1.1": "cloudflare-dns.com", "8.8.8.8": "dns.google"}
+_ROUTING_PREFIX = "happ://routing/onadd/"
 SYSTEM_DNS_DEVICES = "happ_system_dns_devices"
 SYSTEM_DNS_TRIAL = "happ_system_dns_trial"
 WINDOWS_TUN_TRIAL = "happ_windows_tun_trial"
@@ -45,6 +50,50 @@ def policy_for(device):
     recovery = split and ipv4 and enabled_for(device, RECOVERY_ACCOUNT_MARKER)
     parallel = split and ipv4 and not recovery and enabled_for(device, PARALLEL_ACCOUNT_MARKER)
     return split, ipv4, parallel, recovery
+
+
+def apply_doh_trial(device, config, routing):
+    """Upgrade both native tunnel DNS and the tagged Xray public resolvers together."""
+    if not enabled_for(device, DOH_ACCOUNT_MARKER) or not routing.startswith(_ROUTING_PREFIX):
+        return routing
+    header = json.loads(base64.b64decode(routing.removeprefix(_ROUTING_PREFIX), validate=True))
+    for prefix in ("Remote", "Domestic"):
+        host = _DOH_HOSTS.get(header.get(prefix + "DNSIP"))
+        if not host:
+            return routing
+        header[prefix + "DNSType"] = "DoH"
+        header[prefix + "DNSDomain"] = f"https://{host}/dns-query"
+
+    pending = []
+    for profile in config if isinstance(config, list) else [config]:
+        dns = profile.get("dns", {})
+        servers = []
+        seen = set()
+        for server in dns.get("servers", []):
+            if server == "localhost":
+                # Preserve the explicit system resolver for local/corporate names.
+                servers.append(server)
+                continue
+            if not isinstance(server, dict) or server.get("tag") not in (
+                "split-dns-direct", "split-dns-vpn", "ipv4-dns-vpn",
+            ):
+                return routing
+            address = server["address"].removeprefix("tcp://")
+            if address not in _DOH_HOSTS:
+                return routing
+            # A TCP fallback for the same provider would duplicate its HTTPS endpoint.
+            key = server["tag"], address
+            if key not in seen:
+                seen.add(key)
+                # Use IP certificates for Xray bootstrap, retaining the outbound tag.
+                servers.append({**server, "address": f"https://{address}/dns-query"})
+        if not seen:
+            return routing
+        pending.append((dns, servers))
+    for dns, servers in pending:
+        dns["servers"] = servers
+    payload = json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode()
+    return _ROUTING_PREFIX + base64.b64encode(payload).decode("ascii")
 
 
 def _subscription_digest(device):

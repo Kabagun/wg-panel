@@ -694,6 +694,74 @@ def test_global_network_policy_reaches_regular_accounts_and_downloads(
 
 
 @pytest.mark.parametrize('platform', ['iOS', 'Windows', 'Android'])
+def test_doh_trial_updates_only_owner_native_and_xray_dns(runtime, monkeypatch, platform):
+    from test_happ_transports import VLESS
+
+    from wg_panel import happ_runtime
+    from wg_panel import happ_split_dns as sd
+
+    monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
+        {'id': 'vless-reality', 'title': 'VLESS', 'available': True}])
+    monkeypatch.setattr(happ_runtime, 'client_settings',
+                        lambda _device, kind: VLESS if kind == 'vless-reality' else {})
+    identity = core.load_users()[ADMIN]['account_id']
+    happ_pilot.save_rules(identity, 'listed.example.org', 0)
+    for marker in (sd.ACCOUNT_MARKER, sd.IPV4_ACCOUNT_MARKER):
+        (runtime.data / marker).write_bytes(b'all\n')
+    (runtime.data / sd.RECOVERY_ACCOUNT_MARKER).write_text(identity)
+    client = browser(None)
+    headers = {'User-Agent': f'Happ/6.5.0/{platform}'}
+    urls = [subscription(name, 'bundle') for name in (PILOT, SECOND, FOREIGN)]
+    urls.extend(subscription(PILOT, mode) for mode in happ_pilot.BUNDLE_MODES)
+    before = [client.get(url, headers=headers) for url in urls]
+    selector = runtime.data / sd.DOH_ACCOUNT_MARKER
+    selector.write_text('all')
+    assert client.get(urls[0], headers=headers).data == before[0].data
+    selector.write_text(identity + '\n')
+    for url, previous in zip(urls, before, strict=True):
+        response = client.get(url, headers=headers)
+        assert response.status_code == previous.status_code == 200
+        if url == urls[2]:
+            assert response.data == previous.data
+            assert response.headers['routing'] == previous.headers['routing']
+            continue
+        prefix = 'happ://routing/onadd/'
+        native = json.loads(base64.b64decode(response.headers['routing'].removeprefix(prefix)))
+        for side in ('Remote', 'Domestic'):
+            assert native[side + 'DNSType'] == 'DoH'
+            assert native[side + 'DNSDomain'] == 'https://cloudflare-dns.com/dns-query'
+            assert native[side + 'DNSIP'] == '1.1.1.1'
+        expected = previous.get_json()
+        for profile in expected if isinstance(expected, list) else [expected]:
+            servers = profile['dns']['servers']
+            servers[:] = [s for s in servers if not s['address'].startswith('tcp://')]
+            for server in servers:
+                server['address'] = 'https://' + server['address'] + '/dns-query'
+            if servers[0]['tag'] == 'ipv4-dns-vpn':
+                servers[1]['timeoutMs'] = sd.TCP_RETRY_TIMEOUT_MS
+        assert response.get_json() == expected
+    selector.unlink()
+    assert client.get(urls[0], headers=headers).data == before[0].data
+
+
+def test_doh_trial_preserves_system_and_skips_unknown_resolvers(runtime):
+    from wg_panel import happ_split_dns as sd
+
+    identity = core.load_users()[ADMIN]['account_id']
+    (runtime.data / sd.DOH_ACCOUNT_MARKER).write_text(identity)
+    device = {'owner': ADMIN, 'safe_internet': False}
+    routing = browser(None).get(subscription()).headers['routing']
+    profile = {'dns': {'servers': [{'tag': 'split-dns-vpn', 'address': '1.1.1.1'}, 'localhost']}}
+    before = copy.deepcopy(profile)
+    other = {'dns': {'servers': [{'tag': 'split-dns-vpn', 'address': '192.0.2.1'}]}}
+    assert sd.apply_doh_trial(device, [profile, other], routing) == routing
+    assert sd.apply_doh_trial(dict(device, safe_internet=True), profile, routing) == routing
+    assert profile == before
+    assert sd.apply_doh_trial(device, profile, routing) != routing
+    assert profile['dns']['servers'][-1] == 'localhost'
+
+
+@pytest.mark.parametrize('platform', ['iOS', 'Windows', 'Android'])
 def test_parallel_dns_pilot_only_changes_smart_for_the_selected_account(
         runtime, monkeypatch, platform):
     from test_happ_transports import VLESS

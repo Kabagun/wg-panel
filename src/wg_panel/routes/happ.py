@@ -142,6 +142,7 @@ def _response(device, mode, rules):
     from ..happ_comparison import export_bundle
     from ..happ_geosite_pilot import append_profile, apply_routing_header
     from ..happ_runtime import settings
+    from ..happ_split_dns import apply_doh_trial
     from ..happ_subscription_info import subscription_title
     from ..happ_subscription_profiles import (
         append_windows_tun_trial,
@@ -181,6 +182,8 @@ def _response(device, mode, rules):
             routing = happ_pilot.routing_header(device, mode, config)
     if comparison is None and standard is None and configure_fallback_network(device, mode, config):
         routing = default_routing_header(routing)
+    if comparison is None and trial_first_profile is None:
+        routing = apply_doh_trial(device, config, routing)
     if mode == 'bundle' and platform == 'windows' and comparison is None:
         config = append_windows_tun_trial(device, config)
     response = Response(json.dumps(config, ensure_ascii=False, indent=2),
