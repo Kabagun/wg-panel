@@ -91,6 +91,13 @@ a later attempt during a brief network interruption. Remove the selector to
 return to the previous policy. Refresh the subscription and reconnect after
 either change. These settings cannot restore a disconnected cellular session.
 
+To let QUIC follow the standard domain and IP routing rules for one account,
+put its immutable account ID in the private data file `happ_quic_account`.
+This omits the protocol-specific block in standard profiles, including single
+downloads. It leaves DNS, IPv4 restrictions, transport and protected profiles
+unchanged. The selector rejects `all`. Remove the file to restore the block.
+Refresh the subscription and reconnect after either change.
+
 For the DoH trial, set the private file `happ_doh_account` to one immutable account
 ID. The selector rejects `all`. In standard modes with tagged public DNS, the
 native routing header requests DoH with a bootstrap IP. Xray also uses HTTPS

@@ -744,6 +744,52 @@ def test_doh_trial_updates_only_owner_native_and_xray_dns(runtime, monkeypatch, 
     assert client.get(urls[0], headers=headers).data == before[0].data
 
 
+@pytest.mark.parametrize('platform', ['iOS', 'Windows', 'Android'])
+def test_quic_trial_only_removes_the_standard_block_for_one_owner(runtime, monkeypatch, platform):
+    from test_happ_transports import VLESS
+
+    from wg_panel import happ_runtime, happ_split_dns
+    from wg_panel.happ_subscription_profiles import QUIC_ACCOUNT_MARKER
+
+    monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
+        {'id': 'vless-reality', 'title': 'VLESS', 'available': True}])
+    monkeypatch.setattr(happ_runtime, 'client_settings',
+                        lambda _device, kind: VLESS if kind == 'vless-reality' else {})
+    identity = core.load_users()[ADMIN]['account_id']
+    happ_pilot.save_rules(identity, 'listed.example.org', 0)
+    for marker in (happ_split_dns.ACCOUNT_MARKER, happ_split_dns.IPV4_ACCOUNT_MARKER):
+        (runtime.data / marker).write_text('all')
+    (runtime.data / happ_split_dns.DOH_ACCOUNT_MARKER).write_text(identity)
+    client = browser(None)
+    headers = {'User-Agent': f'Happ/6.5.0/{platform}'}
+    urls = [subscription(name, 'bundle') for name in (PILOT, SECOND)]
+    urls.extend(subscription(PILOT, mode) for mode in happ_pilot.BUNDLE_MODES)
+    control = subscription(FOREIGN, 'bundle')
+    before = {url: client.get(url, headers=headers) for url in [*urls, control]}
+    selector = runtime.data / QUIC_ACCOUNT_MARKER
+    selector.write_text('all')
+    assert client.get(urls[0], headers=headers).data == before[urls[0]].data
+    selector.write_text(identity + '\n')
+    assert not happ_split_dns.enabled_for(
+        {**wireguard.get_device(PILOT), 'safe_internet': True}, QUIC_ACCOUNT_MARKER)
+    for url, previous in before.items():
+        response = client.get(url, headers=headers)
+        assert response.status_code == previous.status_code == 200
+        for header in ('routing', 'tun-type', 'tun-enable', 'profile-title'):
+            assert response.headers[header] == previous.headers[header]
+        if url == control:
+            assert response.data == previous.data
+            continue
+        expected = previous.get_json()
+        for profile in expected if isinstance(expected, list) else [expected]:
+            profile['routing']['rules'].remove({
+                'type': 'field', 'protocol': ['quic'], 'outboundTag': 'block',
+            })
+        assert response.get_json() == expected
+    selector.unlink()
+    assert client.get(urls[0], headers=headers).data == before[urls[0]].data
+
+
 def test_doh_trial_preserves_system_and_skips_unknown_resolvers(runtime):
     from wg_panel import happ_split_dns as sd
 

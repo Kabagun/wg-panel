@@ -20,6 +20,7 @@ _LABELS = {
 _ROUTING_PREFIX = "happ://routing/onadd/"
 DEFAULT_ROUTING_STRATEGY = "IPIfNonMatch"
 XRAY_DNS_TRIAL = "happ_xray_dns_trial"
+QUIC_ACCOUNT_MARKER = "happ_quic_account"
 WINDOWS_TUN_TRIAL_LABEL = "🇫🇮 🧠 Умный VPN · DNS системы"
 PUBLIC_DNS_ROUTES = ["1.1.1.1/32", "8.8.8.8/32"]
 
@@ -124,7 +125,7 @@ def _replace_dns(profile, dns):
     profile["outbounds"][:] = [out for out in profile["outbounds"] if out["tag"] != "dns-out"]
 
 
-def _apply_default_network_settings(profile):
+def _apply_default_network_settings(profile, *, allow_quic=False):
     _replace_dns(profile, {"servers": ["8.8.8.8", "1.1.1.1"], "queryStrategy": "UseIP"})
     routing = profile["routing"]
     routing["domainStrategy"] = DEFAULT_ROUTING_STRATEGY
@@ -140,7 +141,8 @@ def _apply_default_network_settings(profile):
     direct = next(outbound for outbound in outbounds if outbound["tag"] == "direct")
     direct["settings"]["domainStrategy"] = "UseIPv4"
     direct["streamSettings"]["sockopt"].pop("domainStrategy")
-    _block_quic(profile)
+    if not allow_quic:
+        _block_quic(profile)
 
 
 def _block_quic(profile):
@@ -158,9 +160,9 @@ def _with_wireguard(profile, device, mode, rules):
     return wireguard
 
 
-def _apply_standard_routes(profile):
+def _apply_standard_routes(profile, *, allow_quic):
     _keep_client_resolved_routes(profile)
-    _apply_default_network_settings(profile)
+    _apply_default_network_settings(profile, allow_quic=allow_quic)
     # Finish routing a known destination before IPIfNonMatch looks up its sniffed
     # name again. A hostname-only request can still resolve for country/IP rules.
     profile["routing"]["rules"].append({
@@ -175,6 +177,7 @@ def configure_fallback_network(device, mode, config):
     split_dns, ipv4_only, parallel_dns, recovery = happ_split_dns.policy_for(device)
     if not (split_dns or ipv4_only):
         return False
+    allow_quic = happ_split_dns.enabled_for(device, QUIC_ACCOUNT_MARKER)
     system_dns = (parallel_dns or recovery) and happ_split_dns.system_dns_for(device)
     profiles = config if mode == "bundle" else [config]
     changed = False
@@ -182,7 +185,7 @@ def configure_fallback_network(device, mode, config):
         profile_mode = _MODE_BY_LABEL.get(profile["remarks"]) if mode == "bundle" else mode
         if profile_mode and (ipv4_only or (split_dns and profile_mode == "custom")):
             upstreams = profile["dns"]["servers"]
-            _apply_standard_routes(profile)
+            _apply_standard_routes(profile, allow_quic=allow_quic)
             split = split_dns and profile_mode == "custom"
             happ_split_dns.configure(profile, upstreams if split else profile["dns"]["servers"],
                                      split=split, ipv4_only=ipv4_only, parallel=parallel_dns,
@@ -232,6 +235,7 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
 
     profiles = []
     split_dns, ipv4_only, parallel_dns, recovery = happ_split_dns.policy_for(device)
+    allow_quic = happ_split_dns.enabled_for(device, QUIC_ACCOUNT_MARKER)
     system_dns = (parallel_dns or recovery) and happ_split_dns.system_dns_for(device)
     with core._wireguard_lock:
         if dns_trial_first_profile and not device["safe_internet"]:
@@ -240,7 +244,7 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
         for mode in _MODE_ORDER:
             vless = deepcopy(sources[mode])
             if not device["safe_internet"]:
-                _apply_standard_routes(vless)
+                _apply_standard_routes(vless, allow_quic=allow_quic)
             label, description = _LABELS[mode]
             vless["remarks"] = label
             vless.setdefault("meta", {})["serverDescription"] = description
