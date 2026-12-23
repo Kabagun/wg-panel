@@ -16,6 +16,7 @@ IPV4_ACCOUNT_MARKER = "happ_ipv4_account"
 PARALLEL_ACCOUNT_MARKER = "happ_parallel_dns_account"
 RECOVERY_ACCOUNT_MARKER = "happ_recovery_dns_account"
 DOH_ACCOUNT_MARKER = "happ_doh_account"
+XRAY_DOH_DEVICES = "happ_xray_doh_devices"
 _DOH_HOSTS = {"1.1.1.1": "cloudflare-dns.com", "8.8.8.8": "dns.google"}
 _ROUTING_PREFIX = "happ://routing/onadd/"
 SYSTEM_DNS_DEVICES = "happ_system_dns_devices"
@@ -53,7 +54,7 @@ def policy_for(device):
 
 
 def apply_doh_trial(device, config, routing):
-    """Upgrade both native tunnel DNS and the tagged Xray public resolvers together."""
+    """Upgrade tagged Xray resolvers and, by default, the native tunnel resolver."""
     if not enabled_for(device, DOH_ACCOUNT_MARKER) or not routing.startswith(_ROUTING_PREFIX):
         return routing
     header = json.loads(base64.b64decode(routing.removeprefix(_ROUTING_PREFIX), validate=True))
@@ -92,6 +93,10 @@ def apply_doh_trial(device, config, routing):
         pending.append((dns, servers))
     for dns, servers in pending:
         dns["servers"] = servers
+    # Keep the original DoU header so the tunnel sends ordinary queries to
+    # dns-out on port 53. Native DoH would reach port 443 already encrypted.
+    if _device_list_contains(XRAY_DOH_DEVICES, _subscription_digest(device)):
+        return routing
     payload = json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode()
     return _ROUTING_PREFIX + base64.b64encode(payload).decode("ascii")
 
@@ -103,20 +108,24 @@ def _subscription_digest(device):
     return hashlib.sha256(nonce.encode("ascii")).hexdigest().encode("ascii")
 
 
+def _device_list_contains(marker_name, digest):
+    if digest is None:
+        return False
+    try:
+        with (Path(core.DATA_DIR) / marker_name).open("rb") as marker:
+            entries = marker.read(4097)
+    except OSError:
+        return False
+    valid = len(entries) <= 4096 and re.fullmatch(rb"[0-9a-f]{64}(?:\r?\n[0-9a-f]{64})*\r?\n?", entries)
+    return bool(valid and digest in entries.splitlines())
+
+
 def system_dns_for(device):
     """Allow individual pilot subscriptions to opt in or roll back."""
     digest = _subscription_digest(device)
     if digest is None:
         return False
-    try:
-        with (Path(core.DATA_DIR) / SYSTEM_DNS_DEVICES).open("rb") as marker:
-            entries = marker.read(4097)
-    except OSError:
-        entries = b""
-    valid = len(entries) <= 4096 and re.fullmatch(rb"[0-9a-f]{64}(?:\r?\n[0-9a-f]{64})*\r?\n?", entries)
-    if valid and digest in entries.splitlines():
-        return True
-    return system_dns_trial_for(device)
+    return _device_list_contains(SYSTEM_DNS_DEVICES, digest) or system_dns_trial_for(device)
 
 
 def system_dns_trial_for(device):

@@ -745,6 +745,59 @@ def test_doh_trial_updates_only_owner_native_and_xray_dns(runtime, monkeypatch, 
 
 
 @pytest.mark.parametrize('platform', ['iOS', 'Windows', 'Android'])
+def test_xray_only_doh_keeps_plain_tunnel_dns_for_selected_subscriptions(runtime, monkeypatch, platform):
+    from test_happ_transports import VLESS
+
+    from wg_panel import happ_runtime
+    from wg_panel import happ_split_dns as sd
+    from wg_panel.happ_subscription_profiles import QUIC_ACCOUNT_MARKER
+
+    monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
+        {'id': 'vless-reality', 'title': 'VLESS', 'available': True}])
+    monkeypatch.setattr(happ_runtime, 'client_settings',
+                        lambda _device, kind: VLESS if kind == 'vless-reality' else {})
+    identity = core.load_users()[ADMIN]['account_id']
+    happ_pilot.save_rules(identity, 'listed.example.org', 0)
+    for marker in (sd.ACCOUNT_MARKER, sd.IPV4_ACCOUNT_MARKER):
+        (runtime.data / marker).write_text('all')
+    for marker in (sd.RECOVERY_ACCOUNT_MARKER, sd.DOH_ACCOUNT_MARKER, QUIC_ACCOUNT_MARKER):
+        (runtime.data / marker).write_text(identity)
+    client = browser(None)
+    headers = {'User-Agent': f'Happ/6.6.0/{platform}'}
+    urls = [subscription(name, 'bundle') for name in (PILOT, SECOND, FOREIGN)]
+    urls.extend(subscription(PILOT, mode) for mode in happ_pilot.BUNDLE_MODES)
+    before = [client.get(url, headers=headers) for url in urls]
+    selector = runtime.data / 'happ_xray_doh_devices'
+    nonce = wireguard.get_device(PILOT)['happ_subscription_nonce']
+    digest = hashlib.sha256(nonce.encode('ascii')).hexdigest()
+    for invalid in ('all', digest + '\nbad'):
+        selector.write_text(invalid)
+        assert client.get(urls[0], headers=headers).headers['routing'] == before[0].headers['routing']
+    selector.write_text(digest + '\n')
+    prefix = 'happ://routing/onadd/'
+    for url, previous in zip(urls, before, strict=True):
+        response = client.get(url, headers=headers)
+        assert response.status_code == previous.status_code == 200
+        assert response.data == previous.data
+        if url in urls[1:3]:
+            assert response.headers['routing'] == previous.headers['routing']
+            continue
+        native = json.loads(base64.b64decode(previous.headers['routing'].removeprefix(prefix)))
+        for side in ('Remote', 'Domestic'):
+            assert native[side + 'DNSType'] == 'DoH'
+            native[side + 'DNSType'] = 'DoU'
+            native[side + 'DNSDomain'] = ''
+        assert json.loads(base64.b64decode(response.headers['routing'].removeprefix(prefix))) == native
+        profiles = response.get_json()
+        for p in profiles if isinstance(profiles, list) else [profiles]:
+            assert all(s['address'].startswith('https://') for s in p['dns']['servers'])
+            assert {'type': 'field', 'network': 'tcp,udp', 'port': '53',
+                    'outboundTag': 'dns-out'} in p['routing']['rules']
+    selector.unlink()
+    assert client.get(urls[0], headers=headers).headers['routing'] == before[0].headers['routing']
+
+
+@pytest.mark.parametrize('platform', ['iOS', 'Windows', 'Android'])
 def test_quic_trial_only_removes_the_standard_block_for_one_owner(runtime, monkeypatch, platform):
     from test_happ_transports import VLESS
 

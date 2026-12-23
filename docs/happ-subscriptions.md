@@ -109,6 +109,17 @@ per-domain resolver selection and record filtering. Check the effective tunnel
 settings and client timings after refresh and reconnect. Remove the selector
 and refresh/reconnect to restore the previous policy.
 
+Within the DoH trial, `happ_xray_doh_devices` selects individual subscriptions
+that keep the original DoU tunnel header. Use the same nonce digest format
+and size limit as `happ_system_dns_devices` below. The setting follows the
+subscription across client platforms and applies to all its ordinary modes.
+The JSON retains the tagged HTTPS resolvers. A captured port 53 lookup can
+then use Xray's DNS rules before encryption. An app's own encrypted DNS can
+still bypass this path. Check the effective tunnel DNS, port 53 capture and
+lookup latency after changing networks. Remove the matching digest, refresh
+the subscription and reconnect to restore native DoH. Link rotation also
+ends the override.
+
 For the Smart parallel DNS pilot, set the private data file
 `happ_parallel_dns_account` to one immutable account ID. The selector rejects
 `all` and requires both policies above. The existing Smart profile sends A
