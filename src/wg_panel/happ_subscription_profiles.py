@@ -87,33 +87,60 @@ def _use_windows_resolver(profile):
     direct["settings"]["domainStrategy"] = "AsIs"
 
 
-def _route_listed_dns(profile):
-    # sing-box passes only listed A/AAAA requests to this SOCKS destination.
-    # Xray retries the second public resolver inside the same WireGuard peer.
-    socks = next(i for i in profile["inbounds"] if i["protocol"] == "socks")
+def _vpn_resolvers(profile, *, domains=()):
+    # Both Windows policies retry the second resolver inside the same WireGuard peer.
     profile["dns"] = {
         "servers": [{"address": ip.removesuffix("/32"), "timeoutMs": 950} for ip in PUBLIC_DNS_ROUTES],
-        "tag": "vpn-resolvers", "disableCache": True, "queryStrategy": "UseIP",
+        "tag": "vpn-resolvers", "disableCache": True, "queryStrategy": "UseIPv4" if domains else "UseIP",
         "enableParallelQuery": False,
     }
+    if domains:
+        profile["dns"]["disableFallback"] = True
+        for server in profile["dns"]["servers"]:
+            server.update(domains=domains, skipFallback=True)
+    profile["routing"]["rules"].insert(0, {
+        "type": "field", "inboundTag": ["vpn-resolvers"], "network": "udp,tcp", "port": "53",
+        "ip": list(PUBLIC_DNS_ROUTES), "outboundTag": "vpn",
+    })
+
+
+def _route_listed_dns(profile):
+    # sing-box passes only listed A/AAAA requests to this SOCKS destination.
+    socks = next(i for i in profile["inbounds"] if i["protocol"] == "socks")
     profile["outbounds"].append({"tag": "listed-dns", "protocol": "dns", "settings": {}})
-    profile["routing"]["rules"][:0] = [
-        {"type": "field", "inboundTag": ["vpn-resolvers"], "network": "udp,tcp", "port": "53",
-         "ip": list(PUBLIC_DNS_ROUTES), "outboundTag": "vpn"},
-        {"type": "field", "inboundTag": [socks["tag"]], "network": "udp,tcp", "port": "53",
-         "ip": [_TUN_DNS + "/32"], "outboundTag": "listed-dns"},
-    ]
+    profile["routing"]["rules"].insert(0, {
+        "type": "field", "inboundTag": [socks["tag"]], "network": "udp,tcp", "port": "53",
+        "ip": [_TUN_DNS + "/32"], "outboundTag": "listed-dns",
+    })
+    _vpn_resolvers(profile)
 
 
-def _apply_windows_split_dns(tunnel, profiles, policy):
-    # Happ shares one TUN across all modes, including the SOCKS DNS handoff.
+def _resolve_listed_again(smart, domains):
+    if not domains:
+        return
+    # Windows resolves first. Pass the detected name to the outbound so that
+    # WireGuard can look it up again. Direct connections keep the OS resolver.
+    _vpn_resolvers(smart, domains=domains)
+    _vpn_outbound(smart)["targetStrategy"] = "ForceIPv4"
+    for inbound in smart["inbounds"]:
+        sniffing = inbound.get("sniffing", {})
+        if sniffing.get("enabled"):
+            sniffing["routeOnly"] = False
+
+
+def _apply_windows_dns(tunnel, profiles, policy):
     smart_labels = {_LABELS["custom"][0], server_profile_label("custom")}
     smart = next((p for p in profiles if p.get("remarks") in smart_labels), None)
     if smart is None:
         raise ValueError("Missing Windows Smart profile")
-    names = [name.removeprefix("domain:") for rule in smart["routing"]["rules"]
-             if rule["outboundTag"] == "vpn" for name in rule.get("domain", ())
-             if name.startswith("domain:")]
+    domains = [name for rule in smart["routing"]["rules"] if rule["outboundTag"] == "vpn"
+               for name in rule.get("domain", ()) if name.startswith("domain:")]
+    if policy.get("mode") == "resolve-listed":
+        _resolve_listed_again(smart, domains)
+        return
+
+    # Happ shares one TUN across all modes, including the SOCKS DNS handoff.
+    names = [name.removeprefix("domain:") for name in domains]
     tun = tunnel["inbounds"][0]
     # A /30 makes the next address the adapter DNS. Keep the IPv6 route local
     # so strict mode does not disable native IPv6 on unrelated interfaces.
@@ -193,7 +220,7 @@ def configure_windows_tunnel(device, profiles):
     }
     policy = happ_split_dns.windows_split_dns_for(device)
     if policy:
-        _apply_windows_split_dns(tunnel, profiles, policy)
+        _apply_windows_dns(tunnel, profiles, policy)
     return {
         "tun-type": "singbox",
         "socks-auth-mode": "from-json",

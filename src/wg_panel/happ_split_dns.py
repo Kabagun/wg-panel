@@ -160,7 +160,7 @@ def windows_system_dns_for(device):
 
 
 def windows_split_dns_for(device):
-    """Optional private zones for an opted-in Windows bundle, scoped to its current nonce."""
+    """Optional DNS policy for an opted-in Windows bundle, scoped to its current nonce."""
     digest = _subscription_digest(device)
     if digest is None:
         return None
@@ -171,6 +171,8 @@ def windows_split_dns_for(device):
         if len(data) > 4096:
             raise ValueError
         policy = json.loads(data)
+        if policy == {"mode": "resolve-listed"}:
+            return policy
         if not isinstance(policy, dict) or set(policy) != {"suffixes", "servers"}:
             raise ValueError
         zones, servers = policy["suffixes"], policy["servers"]

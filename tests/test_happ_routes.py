@@ -1143,7 +1143,8 @@ def test_windows_system_resolver_preserves_modes_and_is_scoped_to_one_bundle(run
     assert read() == before
 
 
-def test_private_windows_dns_follows_smart_rules_only_for_selected_bundle(runtime):
+@pytest.fixture
+def windows_dns_bundles(runtime):
     from wg_panel import happ_split_dns
 
     identity = core.load_users()[ADMIN]['account_id']
@@ -1157,9 +1158,6 @@ def test_private_windows_dns_follows_smart_rules_only_for_selected_bundle(runtim
     folder = runtime.data / happ_split_dns.WINDOWS_SPLIT_DNS_DIR
     folder.mkdir()
     path = folder / (digests[0] + '.json')
-    zones = ['office.test', 'corp.test']
-    addresses = ['10.0.0.53', '172.16.0.53']
-    policy = {'servers': addresses, 'suffixes': zones}
     url = subscription(PILOT, 'bundle')
     windows = 'Happ/4.8.17/Windows/657'
     client = browser(None)
@@ -1176,6 +1174,66 @@ def test_private_windows_dns_follows_smart_rules_only_for_selected_bundle(runtim
                 'custom-tunnel-config', 'tun-type', 'tun-enable', 'socks-auth-mode', 'routing')}))
         return results
 
+    return SimpleNamespace(identity=identity, owner=owner, path=path, marker=marker,
+                           digests=digests, read=read, cases=cases)
+
+
+def test_windows_resolves_listed_destinations_again_only_in_smart_mode(windows_dns_bundles):
+    env = windows_dns_bundles
+    before = env.read(env.cases)
+    env.path.write_text('{"mode":"resolve-listed"}')
+    after = env.read(env.cases)
+    assert after[1:] == before[1:]
+    profiles, headers = after[0]
+    original, old_headers = before[0]
+    assert headers == old_headers and 'dns' not in json.loads(headers['custom-tunnel-config'])
+    smart, = [p for p in profiles if 'dns' in p]
+    assert 'Умный VPN' in smart['remarks']
+    dns = smart.pop('dns')
+    assert dns['disableFallback'] and dns['disableCache'] and dns['queryStrategy'] == 'UseIPv4'
+    assert not dns['enableParallelQuery']
+    assert dns['servers'] == [
+        {'address': ip, 'timeoutMs': 950, 'domains': ['domain:listed.example.org'], 'skipFallback': True}
+        for ip in ('1.1.1.1', '8.8.8.8')
+    ]
+    assert smart['routing']['rules'].pop(0) == {
+        'type': 'field', 'inboundTag': [dns['tag']], 'network': 'udp,tcp', 'port': '53',
+        'ip': ['1.1.1.1/32', '8.8.8.8/32'], 'outboundTag': 'vpn',
+    }
+    assert smart['routing']['domainStrategy'] == 'AsIs'
+    for inbound in smart['inbounds']:
+        assert inbound['sniffing']['enabled'] and not inbound['sniffing']['routeOnly']
+        inbound['sniffing']['routeOnly'] = True
+    old_smart, = [p for p in original if p['remarks'] == smart['remarks']]
+    vpn, = [out for out in old_smart['outbounds'] if out['tag'] == 'vpn']
+    vpn['targetStrategy'] = 'ForceIPv4'
+    assert profiles == original
+
+    env.marker.write_text(env.digests[1])
+    disabled = env.read(env.cases[:1])
+    env.path.unlink()
+    assert env.read(env.cases[:1]) == disabled
+    env.marker.write_text(env.digests[0])
+    env.path.write_text('{"mode":"resolve-listed"}')
+    happ_pilot.save_rules(env.identity, 'changed.example.org', 1)
+    updated = env.read(env.cases[:1])[0][0]
+    resolvers, = [p['dns'] for p in updated if 'dns' in p]
+    assert all(s['domains'] == ['domain:changed.example.org'] for s in resolvers['servers'])
+    happ_pilot.save_rules(env.identity, '192.0.2.0/24', 2)
+    ip_only = env.read(env.cases[:1])
+    env.path.unlink()
+    assert ip_only == env.read(env.cases[:1])
+
+
+def test_private_windows_dns_follows_smart_rules_only_for_selected_bundle(windows_dns_bundles):
+    from wg_panel import happ_split_dns
+
+    env = windows_dns_bundles
+    identity, owner, path, marker = env.identity, env.owner, env.path, env.marker
+    digests, read, cases = env.digests, env.read, env.cases
+    zones = ['office.test', 'corp.test']
+    addresses = ['10.0.0.53', '172.16.0.53']
+    policy = {'servers': addresses, 'suffixes': zones}
     before = read(cases)
     path.write_text(json.dumps(policy))
     assert happ_split_dns.windows_split_dns_for({**owner, 'safe_internet': True}) is None
@@ -1249,7 +1307,8 @@ def test_invalid_private_windows_dns_does_not_replace_a_saved_profile(runtime):
     folder = runtime.data / happ_split_dns.WINDOWS_SPLIT_DNS_DIR
     folder.mkdir()
     path = folder / (digest + '.json')
-    for raw in ('{', '[]', ' ' * 4097, '{"suffixes":["office.test"]}'):
+    for raw in ('{', '[]', ' ' * 4097, '{"suffixes":["office.test"]}',
+                '{"mode":"other"}', '{"mode":"resolve-listed","servers":["10.0.0.53"]}'):
         path.write_text(raw)
         with pytest.raises(ValueError, match='Invalid Windows split DNS policy'):
             happ_split_dns.windows_split_dns_for(owner)

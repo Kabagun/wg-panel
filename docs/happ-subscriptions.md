@@ -179,6 +179,35 @@ site take their intended paths. Removing the digest restores the previous
 server response. Refresh and reconnect, checking the desktop tunnel provider
 and any locally retained custom tunnel settings.
 
+#### Resolve Smart destinations again through the VPN
+
+For a Windows bundle opted in above, save this policy in
+`data/happ_windows_split_dns/<digest>.json` with directory mode 0700 and file
+mode 0600. It replaces any private-zone policy for the same subscription.
+
+```json
+{"mode":"resolve-listed"}
+```
+
+Windows makes the initial lookup and may send names to multiple interfaces,
+including local network DNS. This also applies to private names. No company
+addresses or suffixes are needed. When Smart mode recognizes a listed hostname
+in a connection, Xray looks up its IPv4 address again through WireGuard using
+1.1.1.1 and then 8.8.8.8 if needed. The resolver list follows the current
+Smart domain rules. Direct connections use the OS resolver and may resolve
+the detected name again. The other modes keep the Windows resolver settings.
+
+The second lookup can correct a wrong address once a connection reaches Happ.
+It cannot fix a negative answer that prevents the application from connecting,
+or recover a hostname hidden from the client. Native IPv6 can bypass this TUN.
+Use the private-zone policy below when the initial queries need isolation.
+
+Refresh and reconnect. Verify the corporate route, a direct control site and
+a listed HTTPS site. For the latter, supply a reserved test IP to one client
+request, keep certificate verification enabled and check the VPN route in
+Happ. Restore the former policy or remove the file, then refresh and reconnect
+to undo the change.
+
 #### Private DNS zones for one Windows subscription
 
 Windows can send the same question to several interfaces. The sing-box local
