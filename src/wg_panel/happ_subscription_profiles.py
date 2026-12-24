@@ -23,6 +23,8 @@ XRAY_DNS_TRIAL = "happ_xray_dns_trial"
 QUIC_ACCOUNT_MARKER = "happ_quic_account"
 WINDOWS_TUN_TRIAL_LABEL = "🇫🇮 🧠 Умный VPN · DNS системы"
 PUBLIC_DNS_ROUTES = ["1.1.1.1/32", "8.8.8.8/32"]
+_TUN_DNS = "198.18.96.2"
+_PRIVATE_DNS_HOST = "internal-servers.invalid"
 
 
 def _vpn_outbound(profile):
@@ -85,8 +87,77 @@ def _use_windows_resolver(profile):
     direct["settings"]["domainStrategy"] = "AsIs"
 
 
+def _route_listed_dns(profile):
+    # sing-box passes only listed A/AAAA requests to this SOCKS destination.
+    # Xray retries the second public resolver inside the same WireGuard peer.
+    socks = next(i for i in profile["inbounds"] if i["protocol"] == "socks")
+    profile["dns"] = {
+        "servers": [{"address": ip.removesuffix("/32"), "timeoutMs": 950} for ip in PUBLIC_DNS_ROUTES],
+        "tag": "vpn-resolvers", "disableCache": True, "queryStrategy": "UseIP",
+        "enableParallelQuery": False,
+    }
+    profile["outbounds"].append({"tag": "listed-dns", "protocol": "dns", "settings": {}})
+    profile["routing"]["rules"][:0] = [
+        {"type": "field", "inboundTag": ["vpn-resolvers"], "network": "udp,tcp", "port": "53",
+         "ip": list(PUBLIC_DNS_ROUTES), "outboundTag": "vpn"},
+        {"type": "field", "inboundTag": [socks["tag"]], "network": "udp,tcp", "port": "53",
+         "ip": [_TUN_DNS + "/32"], "outboundTag": "listed-dns"},
+    ]
+
+
+def _apply_windows_split_dns(tunnel, profiles, policy):
+    # Happ shares one TUN across all modes, including the SOCKS DNS handoff.
+    smart_labels = {_LABELS["custom"][0], server_profile_label("custom")}
+    smart = next((p for p in profiles if p.get("remarks") in smart_labels), None)
+    if smart is None:
+        raise ValueError("Missing Windows Smart profile")
+    names = [name.removeprefix("domain:") for rule in smart["routing"]["rules"]
+             if rule["outboundTag"] == "vpn" for name in rule.get("domain", ())
+             if name.startswith("domain:")]
+    tun = tunnel["inbounds"][0]
+    # A /30 makes the next address the adapter DNS. Keep the IPv6 route local
+    # so strict mode does not disable native IPv6 on unrelated interfaces.
+    tun["address"] = ["198.18.96.1/30", "fd8a:99a0:141c:1::1/128"]
+    tun["route_address"].append("fd8a:99a0:141c:1::2/128")
+    tun["strict_route"] = True
+    servers = policy["servers"]
+    tunnel["route"]["default_domain_resolver"] = "ordinary"
+    tunnel["route"]["rules"][:0] = [
+        {"ip_cidr": [_TUN_DNS + "/32"], "port": 53, "action": "hijack-dns"},
+        # If the private route disappears, never forward these sockets via Happ.
+        {"ip_cidr": [ip + "/32" for ip in servers], "port": 53, "action": "reject"},
+    ]
+    # Leave private TCP sockets unpinned so Windows selects the more specific VPN
+    # route. The hosts entry supplies alternate addresses without a bootstrap query.
+    dns = tunnel["dns"] = {
+        "servers": [
+            {"type": "local", "tag": "ordinary"},
+            {"type": "tcp", "tag": "company", "server": _PRIVATE_DNS_HOST,
+             "domain_resolver": "company-ips", "connect_timeout": "900ms",
+             "inet4_bind_address": "0.0.0.0"},
+            {"type": "hosts", "tag": "company-ips", "predefined": {_PRIVATE_DNS_HOST: servers}},
+        ],
+        "rules": [{"domain_suffix": policy["suffixes"], "action": "route", "server": "company"}],
+        "final": "ordinary", "disable_cache": True,
+    }
+    if not names:
+        return
+    dns["servers"].extend([
+        {"type": "udp", "tag": "smart", "server": PUBLIC_DNS_ROUTES[0].removesuffix("/32"),
+         "detour": "happ"},
+        {"type": "udp", "tag": "address-query", "server": _TUN_DNS, "detour": "happ"},
+    ])
+    dns["rules"].extend([
+        {"domain_suffix": names, "invert": True, "action": "route", "server": "ordinary"},
+        {"query_type": ["A", "AAAA"], "action": "route", "server": "address-query"},
+    ])
+    dns["final"] = "smart"
+    for profile in profiles:
+        _route_listed_dns(profile)
+
+
 def configure_windows_tunnel(device, profiles):
-    """Keep the Windows resolver and let Xray select the outbound for each mode."""
+    """Keep the Windows routes and optionally isolate private and Smart DNS queries."""
     if not happ_split_dns.windows_system_dns_for(device):
         return {}
     if not profiles or any(_vpn_outbound(p)["protocol"] != "wireguard" for p in profiles):
@@ -120,6 +191,9 @@ def configure_windows_tunnel(device, profiles):
             "final": "happ",
         },
     }
+    policy = happ_split_dns.windows_split_dns_for(device)
+    if policy:
+        _apply_windows_split_dns(tunnel, profiles, policy)
     return {
         "tun-type": "singbox",
         "socks-auth-mode": "from-json",

@@ -1143,6 +1143,130 @@ def test_windows_system_resolver_preserves_modes_and_is_scoped_to_one_bundle(run
     assert read() == before
 
 
+def test_private_windows_dns_follows_smart_rules_only_for_selected_bundle(runtime):
+    from wg_panel import happ_split_dns
+
+    identity = core.load_users()[ADMIN]['account_id']
+    happ_pilot.save_rules(identity, 'listed.example.org\n192.0.2.0/24', 0)
+    owner = wireguard.get_device(PILOT)
+    other = wireguard.get_device(SECOND)
+    digests = [hashlib.sha256(d['happ_subscription_nonce'].encode('ascii')).hexdigest()
+               for d in (owner, other)]
+    marker = runtime.data / happ_split_dns.WINDOWS_SYSTEM_DNS_DEVICES
+    marker.write_text('\n'.join(digests))
+    folder = runtime.data / happ_split_dns.WINDOWS_SPLIT_DNS_DIR
+    folder.mkdir()
+    path = folder / (digests[0] + '.json')
+    zones = ['office.test', 'corp.test']
+    addresses = ['10.0.0.53', '172.16.0.53']
+    policy = {'servers': addresses, 'suffixes': zones}
+    url = subscription(PILOT, 'bundle')
+    windows = 'Happ/4.8.17/Windows/657'
+    client = browser(None)
+    cases = [(url, windows), (subscription(SECOND, 'bundle'), windows),
+             (subscription(PILOT, 'custom'), windows), (url, 'Happ/4.8.17/iOS'),
+             (url, 'Happ/4.8.17/Android'), (url, 'other')]
+
+    def read(items):
+        results = []
+        for endpoint, ua in items:
+            response = client.get(endpoint, headers={'User-Agent': ua})
+            assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
+            results.append((response.get_json(), {k: response.headers.get(k) for k in (
+                'custom-tunnel-config', 'tun-type', 'tun-enable', 'socks-auth-mode', 'routing')}))
+        return results
+
+    before = read(cases)
+    path.write_text(json.dumps(policy))
+    assert happ_split_dns.windows_split_dns_for({**owner, 'safe_internet': True}) is None
+    assert happ_split_dns.windows_split_dns_for({**owner, 'happ_subscription_nonce': 'b' * 64}) is None
+    after = read(cases)
+    assert after[1:] == before[1:]
+    profiles, headers = after[0]
+    original, old_headers = before[0]
+    tunnel = json.loads(headers.pop('custom-tunnel-config'))
+    assert headers == {k: v for k, v in old_headers.items() if k != 'custom-tunnel-config'}
+    tun, = tunnel['inbounds']
+    assert tun['strict_route'] and tun['address'][0] == '198.18.96.1/30'
+    assert tun['route_address'][:2] == ['0.0.0.0/1', '128.0.0.0/1']
+    assert '::/0' not in tun['route_address']
+    virtual = ['198.18.96.2/32']
+    assert tunnel['route']['rules'][:2] == [
+        {'action': 'hijack-dns', 'port': 53, 'ip_cidr': virtual},
+        {'action': 'reject', 'port': 53, 'ip_cidr': [ip + '/32' for ip in addresses]},
+    ]
+    dns = tunnel['dns']
+    servers = {s['tag']: s for s in dns['servers']}
+    work = servers['company']
+    assert work['type'] == 'tcp' and work['inet4_bind_address'] == '0.0.0.0'
+    assert servers[work['domain_resolver']]['predefined'][work['server']] == addresses
+    assert servers['ordinary']['type'] == 'local'
+    assert servers['address-query']['server'] + '/32' == virtual[0]
+    assert servers['smart']['detour'] == servers['address-query']['detour'] == 'happ'
+    assert dns['final'] == 'smart' and servers['smart']['server'] == '1.1.1.1'
+    assert dns['rules'] == [
+        {'domain_suffix': zones, 'action': 'route', 'server': 'company'},
+        {'domain_suffix': ['listed.example.org'], 'invert': True, 'action': 'route', 'server': 'ordinary'},
+        {'query_type': ['A', 'AAAA'], 'action': 'route', 'server': 'address-query'},
+    ]
+    for changed, old in zip(profiles, original, strict=True):
+        resolvers = changed.pop('dns')
+        assert [s['address'] for s in resolvers['servers']] == ['1.1.1.1', '8.8.8.8']
+        assert changed['outbounds'].pop() == {'tag': 'listed-dns', 'protocol': 'dns', 'settings': {}}
+        rules = changed['routing']['rules']
+        first, second = rules[:2]
+        assert first['inboundTag'] == [resolvers['tag']] and first['outboundTag'] == 'vpn'
+        assert first['ip'] == ['1.1.1.1/32', '8.8.8.8/32']
+        assert first['port'] == second['port'] == '53'
+        assert second['ip'] == virtual and second['outboundTag'] == 'listed-dns'
+        assert second['inboundTag'] == [i['tag'] for i in changed['inbounds'] if i['protocol'] == 'socks']
+        del rules[:2]
+        assert changed == old
+
+    path.unlink()
+    assert read(cases[:1])[0] == before[0]
+    marker.write_text(digests[1])
+    disabled = read(cases[:1])
+    path.write_text(json.dumps(policy))
+    assert read(cases[:1]) == disabled
+    marker.write_text(digests[0])
+    happ_pilot.save_rules(identity, 'changed.example.org', 1)
+    updated = json.loads(read(cases[:1])[0][1]['custom-tunnel-config'])
+    assert updated['dns']['rules'][1]['domain_suffix'] == ['changed.example.org']
+    happ_pilot.save_rules(identity, '192.0.2.0/24', 2)
+    profiles, headers = read(cases[:1])[0]
+    dns = json.loads(headers['custom-tunnel-config'])['dns']
+    assert dns['final'] == 'ordinary' and len(dns['rules']) == 1
+    assert all('dns' not in p for p in profiles)
+
+
+def test_invalid_private_windows_dns_does_not_replace_a_saved_profile(runtime):
+    from wg_panel import happ_split_dns
+
+    owner = wireguard.get_device(PILOT)
+    digest = hashlib.sha256(owner['happ_subscription_nonce'].encode('ascii')).hexdigest()
+    (runtime.data / happ_split_dns.WINDOWS_SYSTEM_DNS_DEVICES).write_text(digest)
+    folder = runtime.data / happ_split_dns.WINDOWS_SPLIT_DNS_DIR
+    folder.mkdir()
+    path = folder / (digest + '.json')
+    for raw in ('{', '[]', ' ' * 4097, '{"suffixes":["office.test"]}'):
+        path.write_text(raw)
+        with pytest.raises(ValueError, match='Invalid Windows split DNS policy'):
+            happ_split_dns.windows_split_dns_for(owner)
+    valid = {'servers': ['10.0.0.53'], 'suffixes': ['office.test']}
+    for field, variants in {
+        'suffixes': [[], ['*'], ['com'], ['*.office.test'], ['1.2.3.4'], ['office.test\nx.test'], [None]],
+        'servers': [[], [123], ['1.1.1.1'], ['127.0.0.1'], ['::1'], ['10.0.0.53'] * 2],
+    }.items():
+        for value in variants:
+            path.write_text(json.dumps({**valid, field: value}))
+            with pytest.raises(ValueError, match='Invalid Windows split DNS policy'):
+                happ_split_dns.windows_split_dns_for(owner)
+    response = browser(None).get(subscription(PILOT, 'bundle'), headers={'User-Agent': 'Happ/4.8.17/Windows'})
+    assert response.status_code == 503 and 'custom-tunnel-config' not in response.headers
+    assert b'office.test' not in response.data
+
+
 @pytest.mark.parametrize("system_dns", [False, True])
 def test_windows_tun_trial_appends_only_to_selected_windows_bundle(runtime, system_dns):
     from wg_panel import happ_split_dns

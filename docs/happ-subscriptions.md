@@ -178,3 +178,43 @@ server, internal names still resolve, and both a listed site and an unlisted
 site take their intended paths. Removing the digest restores the previous
 server response. Refresh and reconnect, checking the desktop tunnel provider
 and any locally retained custom tunnel settings.
+
+#### Private DNS zones for one Windows subscription
+
+Windows can send the same question to several interfaces. The sing-box local
+resolver can also skip a second VPN adapter that has no default gateway. Where
+both behaviors have been observed, an operator can add a private policy under
+`data/happ_windows_split_dns/<digest>.json` using the same digest as above.
+Create the directory with mode 0700 and the policy with mode 0600. Keep real
+addresses and suffixes out of source control. The subscription holder receives
+them in the tunnel header. An example policy uses synthetic values.
+
+```json
+{"suffixes":["office.test","corp.test"],"servers":["10.0.0.53","10.0.0.54"]}
+```
+
+Use canonical domain suffixes and one to three distinct RFC 1918 IPv4 DNS
+addresses. Verify private routes and TCP port 53 first. Missing policy files
+retain the original Windows behavior. Invalid policies return HTTP 503 for
+the selected Windows bundle so an update cannot silently remove split DNS.
+The custom tunnel header grows with the Smart list. Check the aggregate
+response header size through the normal subscription proxy and its fallback.
+For Nginx the subscription locations can use `proxy_buffer_size 16k;` and
+`proxy_buffers 8 8k;`. Test the configuration before a graceful reload.
+
+Happ shares the tunnel across all modes. Its virtual DNS receives Windows
+queries with strict routing enabled. Matching private names use TCP and
+Windows routes to the private servers. A failed connection can try another
+address. A negative answer is final. A private DNS socket that returns to the
+tunnel is rejected. Other names on the current Smart list use the VPN.
+Xray can retry listed A and AAAA questions on the second VPN resolver.
+Other record types on the list use the first one. Unlisted names use the
+local resolver. Traffic routing still follows the selected mode. This policy
+does not control applications with their own encrypted DNS or route native
+IPv6 internet traffic through the IPv4 tunnel.
+
+Refresh and reconnect in Happ. Check private and listed names without the OS
+cache, an ordinary site, and the actual outbound selected for each. Repeat
+after another refresh. Remove the per-device JSON and refresh and reconnect
+to restore the previous Windows tunnel. Recheck the policy if the private
+network changes or the client starts honoring the OS split DNS rules itself.

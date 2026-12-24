@@ -4,11 +4,12 @@ import base64
 import hashlib
 import json
 import re
-from ipaddress import ip_interface
+from ipaddress import IPv4Address, IPv4Network, ip_interface
 from pathlib import Path
 from time import time
 
 from . import core
+from .happ_config import normalize_proxy_rules
 from .happ_dns import resolver_ip
 
 ACCOUNT_MARKER = "happ_split_dns_account"
@@ -23,6 +24,8 @@ SYSTEM_DNS_DEVICES = "happ_system_dns_devices"
 SYSTEM_DNS_TRIAL = "happ_system_dns_trial"
 WINDOWS_TUN_TRIAL = "happ_windows_tun_trial"
 WINDOWS_SYSTEM_DNS_DEVICES = "happ_windows_system_dns_devices"
+WINDOWS_SPLIT_DNS_DIR = "happ_windows_split_dns"
+_PRIVATE_NETWORKS = tuple(IPv4Network(s) for s in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 TRIAL_SECONDS = 300
 SMART_PRIMARY_TIMEOUT_MS = 1000
 TCP_RETRY_TIMEOUT_MS = 3500
@@ -154,6 +157,40 @@ def windows_tun_trial_for(device):
 
 def windows_system_dns_for(device):
     return _device_list_contains(WINDOWS_SYSTEM_DNS_DEVICES, _subscription_digest(device))
+
+
+def windows_split_dns_for(device):
+    """Optional private zones for an opted-in Windows bundle, scoped to its current nonce."""
+    digest = _subscription_digest(device)
+    if digest is None:
+        return None
+    path = Path(core.DATA_DIR) / WINDOWS_SPLIT_DNS_DIR / (digest.decode("ascii") + ".json")
+    try:
+        with path.open("rb") as source:
+            data = source.read(4097)
+        if len(data) > 4096:
+            raise ValueError
+        policy = json.loads(data)
+        if not isinstance(policy, dict) or set(policy) != {"suffixes", "servers"}:
+            raise ValueError
+        zones, servers = policy["suffixes"], policy["servers"]
+        if not isinstance(zones, list) or not zones or not all(isinstance(z, str) and "." in z for z in zones):
+            raise ValueError
+        if normalize_proxy_rules("\n".join(zones)) != ["domain:" + zone for zone in zones]:
+            raise ValueError
+        if not isinstance(servers, list) or not 1 <= len(servers) <= 3:
+            raise ValueError
+        for server in servers:
+            if not isinstance(server, str) or not any(IPv4Address(server) in net for net in _PRIVATE_NETWORKS):
+                raise ValueError
+        if len(set(servers)) != len(servers):
+            raise ValueError
+        return policy
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, RecursionError):
+        # A bad update must not silently revert this subscription to parallel Windows DNS.
+        raise ValueError("Invalid Windows split DNS policy") from None
 
 
 def _resolver_group(addresses, *, fast_retry, tcp_retry, recovery, **options):
