@@ -147,6 +147,7 @@ def _response(device, mode, rules):
     from ..happ_subscription_profiles import (
         append_windows_tun_trial,
         configure_fallback_network,
+        configure_windows_tunnel,
         default_routing_header,
         standard_profiles,
         xray_dns_trial_first_profile,
@@ -184,8 +185,11 @@ def _response(device, mode, rules):
         routing = default_routing_header(routing)
     if comparison is None and trial_first_profile is None:
         routing = apply_doh_trial(device, config, routing)
+    tunnel_headers = {}
     if mode == 'bundle' and platform == 'windows' and comparison is None:
-        config = append_windows_tun_trial(device, config)
+        tunnel_headers = configure_windows_tunnel(device, config)
+        if not tunnel_headers:
+            config = append_windows_tun_trial(device, config)
     response = Response(json.dumps(config, ensure_ascii=False, indent=2),
                         content_type='application/json; charset=utf-8')
     response.headers.set('Content-Disposition', 'attachment',
@@ -196,6 +200,7 @@ def _response(device, mode, rules):
     response.headers['profile-update-interval'] = '1'
     response.headers['tun-enable'] = '1'
     response.headers['tun-type'] = 'xray' if platform == 'windows' else 'default'
+    response.headers.update(tunnel_headers)
     response.vary.add('User-Agent')
     _presentation_headers(response, device, comparison, trial_first_profile=trial_first_profile)
     return response

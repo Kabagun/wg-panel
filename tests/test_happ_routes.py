@@ -1061,6 +1061,88 @@ def test_system_dns_opt_in_is_per_subscription_with_independent_rollback(
     assert read() == baseline
 
 
+@pytest.mark.parametrize("with_doh", [False, True])
+def test_windows_system_resolver_preserves_modes_and_is_scoped_to_one_bundle(runtime, with_doh):
+    from wg_panel import happ_split_dns
+
+    identity = core.load_users()[ADMIN]['account_id']
+    happ_pilot.save_rules(identity, 'listed.example.org', 0)
+    device = wireguard.get_device(PILOT)
+    digest = hashlib.sha256(device['happ_subscription_nonce'].encode('ascii')).hexdigest()
+    if with_doh:
+        for name in (happ_split_dns.ACCOUNT_MARKER, happ_split_dns.IPV4_ACCOUNT_MARKER):
+            (runtime.data / name).write_bytes(b'all')
+        for name in (happ_split_dns.RECOVERY_ACCOUNT_MARKER, happ_split_dns.DOH_ACCOUNT_MARKER):
+            (runtime.data / name).write_text(identity)
+        (runtime.data / happ_split_dns.SYSTEM_DNS_DEVICES).write_text(digest)
+    url = subscription(PILOT, 'bundle')
+    windows = 'Happ/4.8.17/Windows/657'
+    client = browser(None)
+    requests = [(url, windows), (subscription(SECOND, 'bundle'), windows),
+                (subscription(PILOT, 'custom'), windows), (url, 'Happ/4.8.17/iOS'),
+                (url, 'Happ/4.8.17/Android'), (url, 'other')]
+
+    def read():
+        results = []
+        for path, ua in requests:
+            response = client.get(path, headers={'User-Agent': ua})
+            assert response.status_code == 200
+            results.append((response.get_json(), {k: response.headers.get(k) for k in (
+                'tun-type', 'tun-enable', 'custom-tunnel-config', 'socks-auth-mode', 'routing')}))
+        return results
+
+    before = read()
+    marker = runtime.data / happ_split_dns.WINDOWS_SYSTEM_DNS_DEVICES
+    for bad in ('all', digest + '\ninvalid', 'a' * 64):
+        marker.write_text(bad)
+        assert not happ_split_dns.windows_system_dns_for(device)
+    marker.write_bytes((digest + '\n').encode())
+    assert not happ_split_dns.windows_system_dns_for({**device, 'safe_internet': True})
+    assert not happ_split_dns.windows_system_dns_for({**device, 'happ_subscription_nonce': 'b' * 64})
+    after = read()
+    assert after[1:] == before[1:]
+    profiles, headers = after[0]
+    original = before[0][0]
+    assert [p['remarks'] for p in profiles] == [p['remarks'] for p in original]
+    assert headers['tun-enable'] == '1' and headers['tun-type'] == 'singbox'
+    assert headers['socks-auth-mode'] == 'from-json'
+    tunnel = json.loads(headers['custom-tunnel-config'])
+    tun, = tunnel['inbounds']
+    assert tun['type'] == 'tun' and tun['address'] == ['198.18.96.1/32']
+    assert tun['auto_route'] and not tun['strict_route'] and 'dns' not in tunnel
+    assert tun['route_address'] == ['0.0.0.0/1', '128.0.0.0/1']
+    public = ['1.1.1.1/32', '8.8.8.8/32']
+    router = tunnel['route']
+    assert router['auto_detect_interface'] and router['final'] == 'happ'
+    assert router['rules'] == [
+        {'action': 'route', 'process_name': ['xray.exe'], 'outbound': 'bypass'},
+        {'action': 'route', 'ip_cidr': public, 'outbound': 'happ'},
+        {'action': 'route', 'port': 53, 'outbound': 'bypass'},
+    ]
+    proxy, direct = tunnel['outbounds']
+    assert direct == {'type': 'direct', 'tag': 'bypass'}
+    for old, profile in zip(original, profiles, strict=True):
+        assert 'dns' not in profile
+        assert not any(o['tag'] == 'dns-out' for o in profile['outbounds'])
+        assert profile['routing']['domainStrategy'] == 'AsIs'
+        rules = profile['routing']['rules']
+        assert rules[0] == {'type': 'field', 'ip': public, 'outboundTag': 'vpn'}
+        assert not any(r.get('port') == '53' or r.get('inboundTag') or r['outboundTag'] == 'dns-out'
+                       for r in rules)
+        assert [r for r in rules if 'domain' in r] == [
+            r for r in old['routing']['rules'] if 'domain' in r]
+        assert [o for o in profile['outbounds'] if o['tag'] == 'vpn'] == [
+            o for o in old['outbounds'] if o['tag'] == 'vpn']
+        sock, = [i for i in profile['inbounds'] if i['protocol'] == 'socks']
+        assert sock['listen'] == proxy['server'] == '127.0.0.1'
+        assert sock['port'] == proxy['server_port'] and sock['settings']['udp']
+        assert sock['sniffing']['routeOnly']
+    assert any('domain:listed.example.org' in r.get('domain', ()) and r['outboundTag'] == 'vpn'
+               for p in profiles for r in p['routing']['rules'])
+    marker.unlink()
+    assert read() == before
+
+
 @pytest.mark.parametrize("system_dns", [False, True])
 def test_windows_tun_trial_appends_only_to_selected_windows_bundle(runtime, system_dns):
     from wg_panel import happ_split_dns

@@ -22,6 +22,7 @@ _ROUTING_PREFIX = "happ://routing/onadd/"
 SYSTEM_DNS_DEVICES = "happ_system_dns_devices"
 SYSTEM_DNS_TRIAL = "happ_system_dns_trial"
 WINDOWS_TUN_TRIAL = "happ_windows_tun_trial"
+WINDOWS_SYSTEM_DNS_DEVICES = "happ_windows_system_dns_devices"
 TRIAL_SECONDS = 300
 SMART_PRIMARY_TIMEOUT_MS = 1000
 TCP_RETRY_TIMEOUT_MS = 3500
@@ -149,6 +150,10 @@ def windows_tun_trial_for(device):
             return marker.read(66).removesuffix(b"\n") == digest
     except OSError:
         return False
+
+
+def windows_system_dns_for(device):
+    return _device_list_contains(WINDOWS_SYSTEM_DNS_DEVICES, _subscription_digest(device))
 
 
 def _resolver_group(addresses, *, fast_retry, tcp_retry, recovery, **options):

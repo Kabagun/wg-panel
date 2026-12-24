@@ -62,6 +62,71 @@ def _keep_client_resolved_routes(profile):
             sniffing["routeOnly"] = True
 
 
+def _use_windows_resolver(profile):
+    dns = profile.pop("dns", {})
+    dns_tags = {dns.get("tag")}
+    # The system resolver has no server tag, but its direct rule is still present.
+    if "localhost" in dns.get("servers", ()):
+        dns_tags.add("split-dns-direct")
+    dns_tags.update(server.get("tag") for server in dns.get("servers", ())
+                    if isinstance(server, dict))
+    dns_tags.discard(None)
+    rules = profile["routing"]["rules"]
+    rules[:] = [
+        {"type": "field", "ip": list(PUBLIC_DNS_ROUTES), "outboundTag": "vpn"},
+        *(rule for rule in rules if rule["outboundTag"] != "dns-out"
+          and rule.get("ip") != PUBLIC_DNS_ROUTES
+          and not dns_tags.intersection(rule.get("inboundTag", ()))
+          and not (rule.get("port") == "53" and "ip" not in rule)),
+    ]
+    _keep_client_resolved_routes(profile)
+    profile["outbounds"][:] = [out for out in profile["outbounds"] if out["tag"] != "dns-out"]
+    direct = next(out for out in profile["outbounds"] if out["tag"] == "direct")
+    direct["settings"]["domainStrategy"] = "AsIs"
+
+
+def configure_windows_tunnel(device, profiles):
+    """Keep the Windows resolver and let Xray select the outbound for each mode."""
+    if not happ_split_dns.windows_system_dns_for(device):
+        return {}
+    if not profiles or any(_vpn_outbound(p)["protocol"] != "wireguard" for p in profiles):
+        return {}
+    socks = next(i for i in profiles[0]["inbounds"] if i["protocol"] == "socks")
+    for profile in profiles:
+        _use_windows_resolver(profile)
+
+    # A /32 leaves no next address for sing-tun's synthetic DNS server.
+    # More specific routes to corporate networks still win over the two /1s.
+    tunnel = {
+        "inbounds": [{
+            "type": "tun", "tag": "windows-tun", "interface_name": "Happ-Windows",
+            "address": ["198.18.96.1/32"], "stack": "gvisor", "mtu": 1400,
+            "auto_route": True, "strict_route": False,
+            "route_address": ["0.0.0.0/1", "128.0.0.0/1"],
+        }],
+        "outbounds": [
+            {"type": "socks", "tag": "happ", "version": "5",
+             "server": socks["listen"], "server_port": socks["port"]},
+            {"type": "direct", "tag": "bypass"},
+        ],
+        "route": {
+            "auto_detect_interface": True,
+            "rules": [
+                # Both the WireGuard transport and direct Xray sockets must escape the TUN.
+                {"action": "route", "process_name": ["xray.exe"], "outbound": "bypass"},
+                {"action": "route", "ip_cidr": PUBLIC_DNS_ROUTES, "outbound": "happ"},
+                {"action": "route", "port": 53, "outbound": "bypass"},
+            ],
+            "final": "happ",
+        },
+    }
+    return {
+        "tun-type": "singbox",
+        "socks-auth-mode": "from-json",
+        "custom-tunnel-config": json.dumps(tunnel, separators=(",", ":")),
+    }
+
+
 def append_windows_tun_trial(device, profiles):
     if not happ_split_dns.windows_tun_trial_for(device):
         return profiles
@@ -73,25 +138,7 @@ def append_windows_tun_trial(device, profiles):
         return profiles
 
     trial = deepcopy(source)
-    dns = trial.pop("dns", {})
-    dns_tags = {dns.get("tag")}
-    # The system resolver has no server tag, but its direct rule is still present.
-    if "localhost" in dns.get("servers", ()):
-        dns_tags.add("split-dns-direct")
-    dns_tags.update(server.get("tag") for server in dns.get("servers", ())
-                    if isinstance(server, dict))
-    dns_tags.discard(None)
-    rules = trial["routing"]["rules"]
-    rules[:] = [
-        {"type": "field", "ip": list(PUBLIC_DNS_ROUTES), "outboundTag": "vpn"},
-        *(rule for rule in rules if rule["outboundTag"] != "dns-out"
-          and not dns_tags.intersection(rule.get("inboundTag", ()))
-          and not (rule.get("port") == "53" and "ip" not in rule)),
-    ]
-    _keep_client_resolved_routes(trial)
-    trial["outbounds"][:] = [out for out in trial["outbounds"] if out["tag"] != "dns-out"]
-    direct = next(out for out in trial["outbounds"] if out["tag"] == "direct")
-    direct["settings"]["domainStrategy"] = "AsIs"
+    _use_windows_resolver(trial)
     trial["inbounds"].append({
         "tag": "windows-system-tun",
         "protocol": "tun",

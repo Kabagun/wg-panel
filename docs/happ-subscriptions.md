@@ -156,3 +156,25 @@ that device's ordinary Windows bundle. The trial uses an inline IPv4 Xray TUN
 without an adapter DNS assignment or a catch-all port 53 rule. The two public
 resolver addresses and the existing Smart domain rules still use WireGuard.
 Remove the marker and refresh the subscription to withdraw the trial profile.
+
+### Windows with a second IPv4 VPN
+
+The private `happ_windows_system_dns_devices` file accepts one lowercase SHA-256
+digest of a subscription's ASCII nonce per line. This opt-in takes precedence
+over the inline TUN trial for ordinary Windows WireGuard bundles. It preserves
+the list of modes and the Smart site list. Protected devices, other platforms,
+comparison bundles and individual downloads keep their previous settings.
+
+The desktop client runs a sing-box TUN with one IPv4 address and no synthetic
+DNS server. Two /1 routes leave more specific corporate routes in Windows.
+Xray handles the selected profile through its loopback SOCKS listener. Its own
+connections use the physical interface to prevent a routing loop. Connections
+to 1.1.1.1 and 8.8.8.8 go through WireGuard. Windows still selects its DNS
+servers. This mode does not promise private DNS for every site or cover native
+IPv6 connectivity.
+
+Refresh the subscription and reconnect. Verify the TUN has no IPv4 DNS
+server, internal names still resolve, and both a listed site and an unlisted
+site take their intended paths. Removing the digest restores the previous
+server response. Refresh and reconnect, checking the desktop tunnel provider
+and any locally retained custom tunnel settings.
