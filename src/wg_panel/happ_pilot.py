@@ -26,7 +26,7 @@ from .traffic import mutate_device_meta
 _lock = threading.RLock()
 _SUB_PATH = re.compile(r"/happ/sub/[^\s\"'<>]*")
 _NONCE = re.compile(r"[0-9a-f]{64}")
-BUNDLE_MODES = ('all', 'custom', 'by-ru-direct')
+BUNDLE_MODES = MODES
 
 
 class HappStateError(ValueError):
@@ -282,10 +282,11 @@ def exported_config(device, mode, rules, transport=None):
     if transport is None:
         from .happ_runtime import selected_transport
         transport = selected_transport(device)
+    if mode not in MODES:
+        raise HappStateError('unavailable')
     peer_name = device['wg_name']
-    if mode != 'all':
-        mapping = happ_peers.mode_mapping(device['wg_name'])
-        peer_name = mapping['custom' if mode == 'custom' else 'by-ru-direct']
+    if mode == 'custom':
+        peer_name = happ_peers.mode_mapping(peer_name)[mode]
     return _export_config(device, mode, rules, _central_config(device, peer_name), transport)
 
 
@@ -324,8 +325,7 @@ def routing_header(device, mode, config):
             or any(item['dns']['servers'] != configs[0]['dns']['servers'] for item in configs)):
         raise HappStateError('invalid_state')
     dns = resolver_ip(dns)
-    # JSON subscriptions allow only one routing profile. Include every entry's
-    # GeoIP tags so Happ's trimmed database can run either BY or RU preset.
+    # The routing header is shared across the entire subscription.
     direct_ips = list(dict.fromkeys(direct_ips))
     profile = {
         'Name': 'Pilot-' + hashlib.sha256((device['wg_name'] + mode).encode()).hexdigest()[:12],
@@ -344,9 +344,9 @@ def comparison_routing_header(device, configs):
     """One native TUN DNS anchor; each validated JSON retains its own resolver."""
     user = core.load_users().get(device.get('owner'), {})
     if (user.get('role') != 'admin' or device.get('safe_internet')
-            or not isinstance(configs, list) or len(configs) not in (6, 7)):
+            or not isinstance(configs, list) or len(configs) not in (4, 5)):
         raise HappStateError('invalid_state')
-    if len(configs) == 7 and any(
+    if len(configs) == 5 and any(
             item.get('routing', {}).get('domainStrategy') != 'AsIs'
             or not item.get('inbounds')
             or any(inbound.get('sniffing', {}).get('routeOnly') is not True

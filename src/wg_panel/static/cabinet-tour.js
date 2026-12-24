@@ -75,7 +75,7 @@
           client_app: /^(?:happ|wireguard)$/,
           section: /^(?:connect|settings|modes)$/,
           platform: /^(?:windows|ios|android|macos|linux)$/,
-          mode: /^(?:all|custom|by-ru-direct|dns-trial)$/,
+          mode: /^(?:all|custom|dns-trial)$/,
           transport: /^(?:wireguard|vless-reality|hysteria2)$/,
           rename: /^1$/,
           preview: /^1$/,

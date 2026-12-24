@@ -20,22 +20,15 @@ _RECONNECT_NOTICE_SHORT = '🔄 Периодически выключайте и
 _SUBSCRIPTION_UPDATE_NOTICE = 'Обновили подписку? Переподключите VPN.'
 _ROUTING_GUIDE = (
     'Начните с «Умный VPN» — VPN только для сайтов из списка.',
-    'РБ/РФ напрямую — местные сайты без VPN.',
     'Весь интернет — всё через VPN.',
 )
 _PROFILES = {
     'all': ('🌐 Всё через VPN', 'Весь интернет через VPN'),
     'custom': ('🧠 Умный VPN', 'AI и сервисы из списка → VPN'),
-    'by-ru-direct': ('🏡 РБ/РФ напрямую', 'РБ/РФ мимо · остальное VPN'),
-    'by-direct': ('🇧🇾 Беларусь напрямую', 'Беларусь мимо · остальное VPN'),
-    'ru-direct': ('🇷🇺 Россия напрямую', 'Россия мимо · остальное VPN'),
 }
 _TITLE_LABELS = {
     'all': '🌐 Всё',
     'custom': '🧠 Умный',
-    'by-ru-direct': '🏡 РБ/РФ',
-    'by-direct': '🇧🇾 РБ',
-    'ru-direct': '🇷🇺 РФ',
 }
 
 
@@ -185,8 +178,8 @@ def build_headers(*, upload_bytes, download_bytes, panel_base_url, device_path,
         device_url = _panel_links(panel_base_url, device_path)
         status = '♾️ Безлимит'
         if comparison:
-            count = 7 if comparison_control else 6
-            status += f' · {count} профилей · семейный/обычный DNS'
+            count = '5 профилей' if comparison_control else '4 профиля'
+            status += f' · {count} · семейный/обычный DNS'
             if comparison_control:
                 status += ' + контроль UDP без QUIC'
         elif safe_internet is not None:

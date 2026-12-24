@@ -6,7 +6,7 @@
     <span class="happ-hotspot-note">{{ icon('phone', 16) }}<span>{{ tr('device_hotspot_hint') }}</span></span>
   </p>
   <dl class="happ-route-list">
-    {% for key, note in [('all', 'all'), ('custom', 'smart'), ('by_ru_direct', 'regional')] %}
+    {% for key, note in [('custom', 'smart'), ('all', 'all')] %}
     <div>
       <dt>{{ tr('happ_mode_' ~ key) }}</dt>
       <dd>{{ tr('device_route_' ~ note) }}</dd>

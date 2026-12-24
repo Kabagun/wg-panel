@@ -61,7 +61,7 @@ def test_no_opt_in_does_not_touch_sources(comparison, monkeypatch):
     assert calls == []
 
 
-def test_six_named_entries_use_each_current_source_and_rules_without_mutation(comparison):
+def test_four_named_entries_use_each_current_source_and_rules_without_mutation(comparison):
     path, _binding, users, devices, calls, source_configs = comparison
     before = copy.deepcopy((users, devices))
     file_before = path.read_bytes()
@@ -69,17 +69,17 @@ def test_six_named_entries_use_each_current_source_and_rules_without_mutation(co
     assert result['title'] == 'Сравнение DNS'
     configs = result['configs']
     assert [item['remarks'] for item in configs] == [
-        f'🇫🇮 {mode} · {dns}' for mode in ('🌐 Всё через VPN', '🧠 Умный VPN', '🏡 РБ/РФ напрямую')
+        f'🇫🇮 {mode} · {dns}' for mode in ('🌐 Всё через VPN', '🧠 Умный VPN')
         for dns in ('семейный DNS', 'обычный DNS')]
-    assert len({item['remarks'] for item in configs}) == 6
+    assert len({item['remarks'] for item in configs}) == 4
     assert calls == [(name, mode, [rule])
-                     for mode in ('all', 'custom', 'by-ru-direct')
+                     for mode in ('all', 'custom')
                      for name, rule in ((FAMILY, 'b.example'), (ORDINARY, 'a.example'))]
     assert [item['dns']['servers'][0] for item in configs] == [
-        'family.example', 'ordinary.example'] * 3
+        'family.example', 'ordinary.example'] * 2
     assert all(item['meta']['source'] == 'retained' for item in configs)
     assert [item['meta']['serverDescription'] for item in configs] == [
-        '🛡️ Семейный DNS', '🌐 Обычный DNS'] * 3
+        '🛡️ Семейный DNS', '🌐 Обычный DNS'] * 2
     assert all(len(item['meta']['serverDescription']) <= 30 for item in configs)
     assert all(item['remarks'] == 'source title' for item in source_configs.values())
     assert (users, devices) == before

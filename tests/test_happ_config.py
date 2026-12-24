@@ -183,9 +183,6 @@ def test_url_path_cannot_add_another_rule():
     [
         ("all", [], "vpn"),
         ("custom", [], "direct"),
-        ("by-direct", ["geoip:by"], "vpn"),
-        ("ru-direct", ["geoip:ru"], "vpn"),
-        ("by-ru-direct", ["geoip:by", "geoip:ru"], "vpn"),
     ],
 )
 def test_modes_and_rule_priority(mode, countries, default):

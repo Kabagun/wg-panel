@@ -31,7 +31,7 @@ def browser():
     return client
 
 
-def assert_three_readonly_routes(
+def assert_two_readonly_routes(
     document, lang, *, title="device_modes_intro", transport_hint="device_profile_transport_hint",
 ):
     guide, = document.with_class("happ-modes-guide")
@@ -49,7 +49,7 @@ def assert_three_readonly_routes(
     assert note["text"].strip() == t("device_hotspot_hint", lang)
     assert document.nodes.index(hint) < document.nodes.index(route_list)
     rows = [node for node in document.within(route_list) if node["ancestors"][-1] is route_list]
-    routes = [("all", "all"), ("custom", "smart"), ("by_ru_direct", "regional")]
+    routes = [("custom", "smart"), ("all", "all")]
     for row, (mode, route) in zip(rows, routes, strict=True):
         name, explanation = [node for node in document.within(row) if node["tag"] in {"dt", "dd"}]
         assert name["text"] == t("happ_mode_" + mode, lang)
@@ -66,7 +66,7 @@ def test_routing_choices_are_explained_before_naming_without_mode_submission(run
         account_policy.save_account_policies({"pilot-member": {"safe_internet_locked": True}})
     client = browser()
     choice = DashboardHTML(client.get("/add", headers={"Accept-Language": lang}).get_data(as_text=True))
-    guide = assert_three_readonly_routes(
+    guide = assert_two_readonly_routes(
         choice, lang, title="picker_happ_help_title", transport_hint="picker_happ_detail",
     )
     chooser, = choice.with_class("vpn-picker")
@@ -91,7 +91,7 @@ def test_initial_happ_choice_has_one_guide_and_classic_form_has_no_happ_modes(ru
     choice = DashboardHTML(browser().get("/add").get_data(as_text=True))
     happ, = [node for node in choice.nodes if node["attrs"].get("id") == "vpn-picker-happ"]
     assert happ["attrs"]["type"] == "radio" and "checked" not in happ["attrs"]
-    assert_three_readonly_routes(
+    assert_two_readonly_routes(
         choice, "en", title="picker_happ_help_title", transport_hint="picker_happ_detail",
     )
     classic = DashboardHTML(browser().get("/add?client_app=wireguard").get_data(as_text=True))
@@ -118,8 +118,8 @@ def test_saved_modes_url_shows_settings_without_file_catalog(runtime, lang, fami
         body = render_page(
             "happ_device.html", "happ_title", lang=lang, wg_name="synthetic-pilot",
             device={"device": "synthetic-phone", "safe_internet": family}, mode="custom",
-            modes=[{"id": mode, "title_key": "happ_mode_" + mode.replace("-", "_"), "enabled": True}
-                   for mode in ("all", "custom", "by-ru-direct")],
+            modes=[{"id": mode, "title_key": "happ_mode_" + mode, "enabled": True}
+                   for mode in ("custom", "all")],
             transport="wireguard", transport_options=[
                 {"id": "wireguard", "title": "WireGuard", "available": True}],
             proxy_rules=["domain:example.org"], rules_text="domain:example.org", rules_revision=0,

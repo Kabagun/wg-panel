@@ -132,7 +132,7 @@ def view_happ_device(wg_name):
                        config_json=json.dumps(config, ensure_ascii=False, indent=2),
                        subscription_url=subscription_url, import_url=import_url,
                        comparison_bundle=bool(comparison),
-                       comparison_control=bool(comparison and len(comparison['configs']) == 7),
+                       comparison_control=bool(comparison and len(comparison['configs']) == 5),
                        qr=happ_pilot.qr_for_link(import_url), owner_paused=False,
                        owner_pause_pending=False, **shared_context,
                        **device_rename_context(device, user))
@@ -152,9 +152,10 @@ def _response(device, mode, rules):
         standard_profiles,
         xray_dns_trial_first_profile,
     )
-    client = re.match(r'^Happ/[^/\s]+/(Windows|iOS|Android)(?:/|$)', request.user_agent.string, re.I)
+    client = re.match(r'^Happ/[^/\s]+/(Windows|macOS|iOS|Android)(?:/|$)', request.user_agent.string, re.I)
     platform = client[1].lower() if client else None
-    transport = {'windows': 'wireguard', 'ios': 'vless-reality', 'android': 'vless-reality'}.get(platform)
+    transport = {'windows': 'wireguard', 'macos': 'wireguard',
+                 'ios': 'vless-reality', 'android': 'vless-reality'}.get(platform)
     comparison = export_bundle(device) if mode == 'bundle' else None
     config = (comparison['configs'] if comparison else
               happ_pilot.exported_bundle(device, rules) if mode == 'bundle' else
@@ -168,7 +169,7 @@ def _response(device, mode, rules):
         # Windows DNS policies need the individual Smart domains before GeoSite compaction.
         if platform != 'windows' or not windows_system_dns_for(device):
             config, geosite_trial = append_profile(device, config, rules)
-        first_profile = xray_dns_trial_first_profile(device) if platform != 'windows' else None
+        first_profile = xray_dns_trial_first_profile(device) if transport != 'wireguard' else None
         standard = standard_profiles(device, config, rules, dns_trial_first_profile=first_profile,
                                      transport=transport)
         if standard is not None:
@@ -258,7 +259,7 @@ def _presentation_headers(response, device, comparison, *, trial_first_profile=N
             usage_scope='sources' if comparison else 'device',
             usage_started_at=started.astimezone(ZoneInfo('Europe/Minsk')).date().isoformat()
             if started else None, comparison=bool(comparison),
-            comparison_control=bool(comparison and len(comparison['configs']) == 7),
+            comparison_control=bool(comparison and len(comparison['configs']) == 5),
             trial_first_profile=trial_first_profile,
             safe_internet=device['safe_internet'] if family_protection_enabled() else None)
     except (ValueError, TypeError, KeyError, OSError):

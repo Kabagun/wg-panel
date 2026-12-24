@@ -1,21 +1,25 @@
 # Happ subscription presentation
 
-The standard subscription is named **🛡️ Kabagun VPN**. Its three entries describe
+The standard subscription is named **🛡️ Kabagun VPN**. Its two modes describe
 routing independently of the underlying transport:
 
 | Entry | Caption |
 | --- | --- |
 | 🌐 Всё через VPN | Весь интернет через VPN |
 | 🧠 Умный VPN | AI и сервисы из списка → VPN |
-| 🏡 РБ/РФ напрямую | РБ/РФ мимо · остальное VPN |
+
+Windows and macOS clients receive WireGuard. Supported iOS and Android
+clients receive VLESS. The custom sing-box tunnel is limited to Windows.
+Refresh the existing subscription and reconnect to remove the old regional
+entry. Existing WireGuard credentials stay valid.
 
 Exported server names start with `🇫🇮` before the mode emoji, so Happ renders the
 Finnish server flag in its native icon position. The flag identifies the current
-VPN exit, not the countries bypassed by regional routing. See [Happ's flag and
+VPN exit. See [Happ's flag and
 emoji convention](https://www.happ.su/main/ru/dev-docs/emoji).
 
 The announcement shows unlimited service, explicit family protection on/off,
-explanations of all three modes and the calendar month being counted. Smart VPN
+explanations of both modes and the calendar month being counted. Smart VPN
 sends AI and other services from the administrator's list through the VPN; other
 destinations go directly.
 
@@ -44,7 +48,7 @@ characters. No provider-specific advanced banner or client controls are required
 
 In Happ desktop 4.7.2, rows still show transport details below their names rather
 than the exported captions. The shared announcement carries the routing
-explanations above the three entries.
+explanations above the two entries.
 
 Existing installations receive the presentation on their next subscription update,
 or through the subscription's refresh button. Credentials, routing rules, DNS
@@ -60,11 +64,11 @@ selector disables its policy. The public subscription still requires an entitled
 device and its existing token.
 
 With both policies enabled, Smart resolves listed domains through the VPN and
-other names directly. The regional and full VPN modes resolve through the VPN.
-When an app connects to a known IP, all three modes check explicit routing
+other names directly. The full VPN mode resolves through the VPN.
+When an app connects to a known IP, both modes check explicit routing
 rules and then use the mode's default route for that IP. A hostname-only
 connection can still use DNS to match a country or network rule.
-All three modes use IPv4 for destinations handled by Happ, including cached
+Both modes use IPv4 for destinations handled by Happ, including cached
 literal addresses, and block detected QUIC. The archived family profiles keep
 their dedicated resolver. Updated profiles take effect on subscription refresh
 and reconnect.
@@ -126,7 +130,7 @@ For the Smart parallel DNS pilot, set the private data file
 queries to the built-in Xray resolver, which queries the servers of the selected
 group in parallel. Listed names stay on the VPN, even on failure. Other names
 use the direct group. Each provider in the chosen group may see uncached
-queries. The regional, full and family profiles do not participate. Remove
+queries. The full and family profiles do not participate. Remove
 the selector and refresh the subscription to revert, then reconnect.
 
 Inside either Smart pilot, list subscriptions in the private data file
@@ -198,7 +202,7 @@ addresses or suffixes are needed. When Smart mode recognizes a listed hostname
 in a connection, Xray looks up its IPv4 address again through WireGuard using
 1.1.1.1 and then 8.8.8.8 if needed. The resolver list follows the current
 Smart domain rules. Direct connections use the OS resolver and may resolve
-the detected name again. The other modes keep the Windows resolver settings.
+the detected name again. The full VPN mode keeps the Windows resolver settings.
 
 The second lookup can correct a wrong address once a connection reaches Happ.
 It cannot fix a negative answer that prevents the application from connecting,

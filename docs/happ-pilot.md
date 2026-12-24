@@ -13,16 +13,18 @@ be committed. There is no automatic public rollout or removal after seven days.
 
 The panel's Safe internet setting governs Happ too. Protected accounts receive
 the central family DNS. Ordinary accounts receive public unfiltered DNS.
-Both receive all three routing modes: full tunnel, BY/RU IP addresses direct,
-and Smart VPN using the administrator's list. Common encrypted DNS endpoints
+Both receive Smart VPN using the administrator's list and a full tunnel.
+Common encrypted DNS endpoints
 are blocked in protected client profiles before direct routing is considered.
 Every mode has its own bound WG identity; modern transports retain per-device
 authentication across modes. Shared Smart VPN
 rules keep their existing publication/update path. Subscription refresh remains
 one hour. Changing account protection never silently unlocks its permanent policy.
 
-Subscriptions contain exactly three routing profiles using one server-selected
-transport, not every combination of protocol and route. The modern runtime
+Happ reports its platform when fetching the subscription. The panel offers
+two routing modes over WireGuard for Windows and macOS and over VLESS for
+iOS and Android when available. Generic clients may receive both transports.
+The modern runtime
 defaults to Hysteria2; `client_transport` in private `happ_runtime.json` can select
 `hysteria2` or `vless-reality`. WG-only installations without a modern runtime
 retain their original exporter. The classic WireGuard connection is separate.
@@ -31,16 +33,15 @@ listener; already imported connections remain valid during subscription refresh.
 No transport is universally fastest: compare real alternating HTTPS transfers
 over the intended network, with the same endpoints and routing/DNS policy.
 
-Happ on Windows receives Xray TUN on subscription import and refresh across
-versions. Other clients receive the default backend. Happ 4.8.3 fixed
+Windows normally receives Xray TUN. Selected Windows subscriptions use
+[sing-box with system DNS](happ-subscriptions.md#windows-with-a-second-ipv4-vpn).
+macOS and mobile clients keep their default tunnel backend. Happ 4.8.3 fixed
 domain-based routing for some JSON profiles in Xray TUN.
 Happ TUN uses the configuration's SOCKS inbound with domain sniffing. Verify
 an actual listed domain reaching the VPN server; a successful HTTP response
 alone is not proof that split routing was applied. Current profiles use IPv4
 for direct egress.
-Sniffing rewrites the dialing destination to its hostname as well as selecting
-the route, so TUN IPv6 literals do not bypass the outbound's IPv4 resolution.
-All DNS query types are forwarded to the selected account resolver.
+The DNS policy determines whether Xray can resolve the detected name again.
 
 Provision the optional runtime only after testing an official Xray binary and
 its release checksum. The reference unit uses `/root/Programs/wg-panel-happ/xray`

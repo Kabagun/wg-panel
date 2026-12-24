@@ -23,7 +23,7 @@
   {% endif %}
   {% if tour_account_key|default(false) %}
   <link rel="stylesheet" href="{{ url_for('static', filename='cabinet-tour.css', v='motion-1') }}">
-  <script src="{{ url_for('static', filename='cabinet-tour.js', v='motion-1') }}" defer{% if request.endpoint == 'tour_example' %} blocking="render"{% endif %}></script>
+  <script src="{{ url_for('static', filename='cabinet-tour.js', v='two-modes-1') }}" defer{% if request.endpoint == 'tour_example' %} blocking="render"{% endif %}></script>
   {% endif %}
 </head>
 <body class="{{ 'auth-body' if auth_view else 'app-body' }}{% if request.endpoint and (request.endpoint.startswith('admin_') or request.endpoint in ['traffic_page', 'happ_pilot']) %} admin-body{% endif %}">

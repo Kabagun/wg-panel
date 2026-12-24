@@ -147,6 +147,9 @@ def test_first_step_shows_only_available_accessible_choices_and_creates_nothing(
     if guides:
         assert guides[0] in page.within(form)
         assert page.nodes.index(guides[0]) > page.nodes.index(button)
+        route_modes = [node["attrs"] for node in page.within(form) if "data-route-mode" in node["attrs"]]
+        assert [attrs["data-route-mode"] for attrs in route_modes] == ["smart", "all"]
+        assert [attrs["aria-pressed"] for attrs in route_modes] == ["true", "false"]
         map_node, = page.with_class("route-preview-map")
         cells = [node for node in page.within(map_node) if node["ancestors"][-1] is map_node]
         assert [node["attrs"]["class"] for node in cells] == [
@@ -157,6 +160,10 @@ def test_first_step_shows_only_available_accessible_choices_and_creates_nothing(
         drawing, = page.with_class("route-preview-lines")
         assert drawing["ancestors"][-1] is viewport
         assert drawing["attrs"]["preserveaspectratio"] == "none"
+        assert [node["attrs"]["data-route-source"] for node in page.within(cells[0])
+                if "data-route-source" in node["attrs"]] == ["listed", "other"]
+        assert [node["attrs"]["data-route-flow"] for node in page.within(drawing)
+                if "data-route-flow" in node["attrs"]] == ["listed", "other"]
     assert not page.with_class("vpn-download-panel")
     if not available:
         assert "Happ" not in form["text"]
@@ -418,7 +425,7 @@ def test_family_account_can_choose_all_happ_modes_without_changing_dns_policy(ru
     assert t("device_dns_family", "ru") in page.with_class("vpn-picker")[0]["text"]
     guide, = page.with_class("happ-modes-guide")
     assert t("picker_happ_detail", "ru") in guide["text"]
-    for key in ("device_route_all", "device_route_regional", "device_route_smart"):
+    for key in ("device_route_smart", "device_route_all"):
         assert t(key, "ru") in guide["text"]
     assert 'name="safe_internet"' not in detail
     assert account_policy.load_account_policies() == {'alice':{'safe_internet_locked':True}}

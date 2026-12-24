@@ -46,7 +46,7 @@ def test_resolver_parser_rejects_non_exported_forms(value):
         resolver_ip(value)
 
 
-@pytest.mark.parametrize('mode', ['all', 'custom', 'by-ru-direct'])
+@pytest.mark.parametrize('mode', ['all', 'custom'])
 def test_tcp_changes_only_dns_transport_parallel_lookup_and_a_query_cache_path(mode):
     secret = base64.b64encode(bytes([1]) * 32).decode()
     public = base64.b64encode(bytes([2]) * 32).decode()

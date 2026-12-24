@@ -22,8 +22,7 @@
        aria-label="{{ 'Посмотреть режим Happ' if ru else 'Preview a Happ mode' }}">
     {% for mode, label, description in (
       ('smart', 'happ_mode_custom', 'device_route_smart'),
-      ('all', 'happ_mode_all', 'device_route_all'),
-      ('region', 'happ_mode_by_ru_direct', 'device_route_regional')
+      ('all', 'happ_mode_all', 'device_route_all')
     ) %}
     <button type="button" data-route-mode="{{ mode }}" data-route-description="{{ tr(description) }}"
             aria-pressed="{{ 'true' if mode == 'smart' else 'false' }}" aria-controls="routing-caption">{{ tr(label) }}</button>
@@ -48,29 +47,15 @@
         </div>
         {% if route_services %}<span class="route-preview-hint">{{ 'Из умного списка' if ru else 'On the smart list' }}</span>{% endif %}
       </div>
-      <div class="route-preview-source" data-route-source="regional">
-        <div class="route-preview-marks">
-          <div class="route-preview-mark">
-            <img src="{{ url_for('static', filename='route-by.svg') }}" alt="" width="22" height="22">
-            <span>{{ 'Беларусь' if ru else 'Belarus' }}</span>
-          </div>
-          <div class="route-preview-mark">
-            <img src="{{ url_for('static', filename='route-ru.svg') }}" alt="" width="22" height="22">
-            <span>{{ 'Россия' if ru else 'Russia' }}</span>
-          </div>
-        </div>
-        {% if can_choose_happ|default(true) %}<span class="route-preview-hint">{{ 'IP в РБ/РФ вне списка' if ru else 'Local IPs outside the list' }}</span>{% endif %}
-      </div>
       <div class="route-preview-source" data-route-source="other">
         <div class="route-preview-marks">
           <div class="route-preview-mark">{{ icon('globe', 19) }}<span>{{ 'Другие сайты' if ru else 'Other sites' }}</span></div>
         </div>
-        <span class="route-preview-hint">{{ 'За пределами РБ/РФ' if ru else 'Beyond Belarus and Russia' }}</span>
       </div>
     </div>
     <div class="route-preview-connector" data-route-viewport>
       <svg class="route-preview-lines" data-route-lines preserveAspectRatio="none" focusable="false" aria-hidden="true">
-        {% for source in ('listed', 'regional', 'other') %}
+        {% for source in ('listed', 'other') %}
         {% set source_index = loop.index0 %}
         <g data-route-flow="{{ source }}">
           <path fill="none" class="route-preview-track"/>
@@ -102,12 +87,7 @@
     {{ icon('laptop', 20) }}
     <div>
       <strong>{{ 'Раздаёте интернет с телефона?' if ru else 'Using your phone’s hotspot?' }}</strong>
-      <p>{{ 'На компьютере, который получает интернет от телефона, выберите профиль WireGuard. В Happ у него в названии есть «· WireGuard».' if ru else 'On the computer using your phone’s hotspot, choose a WireGuard profile. In Happ, look for “· WireGuard” in its name.' }}</p>
-      <details>
-        <summary>{{ 'Где найти WireGuard в Happ' if ru else 'Where to find WireGuard in Happ' }}</summary>
-        <img src="{{ url_for('static', filename='happ-hotspot-profiles.png') }}" width="830" height="574" loading="lazy"
-             alt="{{ 'Список профилей Happ. Выделен «Умный VPN · WireGuard (ПК на раздаче)».' if ru else 'Happ profile list with Smart VPN · WireGuard for a computer on a hotspot selected.' }}">
-      </details>
+      <p>{{ tr('device_hotspot_hint') }}</p>
     </div>
   </aside>
   {% endif %}

@@ -31,9 +31,6 @@ def announcement(result):
 @pytest.mark.parametrize('mode,label,caption', [
     ('all', '🌐 Всё через VPN', 'Весь интернет через VPN'),
     ('custom', '🧠 Умный VPN', 'AI и сервисы из списка → VPN'),
-    ('by-ru-direct', '🏡 РБ/РФ напрямую', 'РБ/РФ мимо · остальное VPN'),
-    ('by-direct', '🇧🇾 Беларусь напрямую', 'Беларусь мимо · остальное VPN'),
-    ('ru-direct', '🇷🇺 Россия напрямую', 'Россия мимо · остальное VPN'),
 ])
 def test_profile_labels_and_short_captions_are_logical_unicode(mode, label, caption):
     assert profile_label(mode) == label
@@ -43,8 +40,7 @@ def test_profile_labels_and_short_captions_are_logical_unicode(mode, label, capt
 
 
 @pytest.mark.parametrize('mode,suffix', [
-    ('all', '🌐 Всё'), ('custom', '🧠 Умный'), ('by-ru-direct', '🏡 РБ/РФ'),
-    ('by-direct', '🇧🇾 РБ'), ('ru-direct', '🇷🇺 РФ'),
+    ('all', '🌐 Всё'), ('custom', '🧠 Умный'),
 ])
 @pytest.mark.parametrize('comparison', [False, True])
 def test_single_profile_titles_fit_happ_limit(mode, suffix, comparison):
@@ -156,7 +152,7 @@ def test_comparison_announcement_describes_profile_and_usage_scope(scope):
     assert len(text.encode('utf-16-le')) // 2 <= 200
     assert len(text.splitlines()) == 4
     assert 'AI' in text and 'спис' in text and 'остальное напрямую' in text
-    assert '6 профилей' in text
+    assert '4 профиля' in text
     assert '11.2026' in text
     assert (' · аккаунт' in text) is (scope == 'account')
     assert 'Безлимит' in text
@@ -203,15 +199,13 @@ def test_banner_is_bounded_for_every_status_scope_and_month(
         assert len(lines) == 4
         assert lines[0].startswith('♾️ Безлимит')
         assert lines[1].startswith('🔄 Периодически выключайте и включайте VPN')
-        assert f'{7 if control else 6} профилей' in lines[0]
+        assert ('5 профилей' if control else '4 профиля') in lines[0]
         assert 'семейный/обычный DNS' in lines[0]
         assert 'Семейная защита' not in lines[0]
     else:
         assert lines[0].startswith('Начните с «Умный VPN»')
-        assert lines[1].startswith('РБ/РФ напрямую')
-        assert lines[2].startswith('Весь интернет')
-        show_notice = safe is None and scope == 'device'
-        assert lines[3:-2] == (['Обновили подписку? Переподключите VPN.'] if show_notice else [])
+        assert lines[1].startswith('Весь интернет')
+        assert lines[2:-2] == ['Обновили подписку? Переподключите VPN.']
         assert lines[-2].startswith('♾️ Безлимит')
         assert lines[-1].startswith('📊 Трафик 11.2026')
     assert ('контроль UDP без QUIC' in text) is control
@@ -220,7 +214,6 @@ def test_banner_is_bounded_for_every_status_scope_and_month(
 def test_current_device_banner_leads_with_mode_guide_and_keeps_reconnect_notice():
     assert announcement(headers()).splitlines() == [
         'Начните с «Умный VPN» — VPN только для сайтов из списка.',
-        'РБ/РФ напрямую — местные сайты без VPN.',
         'Весь интернет — всё через VPN.',
         'Обновили подписку? Переподключите VPN.',
         '♾️ Безлимит',

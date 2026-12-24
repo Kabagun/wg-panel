@@ -179,7 +179,7 @@ def dns_out(config):
     return next(out for out in config['outbounds'] if out['tag'] == 'dns-out')
 
 
-@pytest.mark.parametrize('mode', ['all', 'custom', 'by-ru-direct'])
+@pytest.mark.parametrize('mode', ['all', 'custom'])
 @pytest.mark.parametrize('family', [False, True], ids=['ordinary', 'family'])
 def test_udp_cache_changes_only_a_rules_preserving_identity_dns_and_routing(mode, family):
     baseline = build(mode, family)
@@ -199,13 +199,13 @@ def test_udp_cache_changes_only_a_rules_preserving_identity_dns_and_routing(mode
     assert normalized == baseline
 
 
-@pytest.mark.parametrize('mode', ['all', 'custom', 'by-ru-direct'])
+@pytest.mark.parametrize('mode', ['all', 'custom'])
 @pytest.mark.parametrize('family', [False, True], ids=['ordinary', 'family'])
 def test_explicit_false_is_identical_to_default_export(mode, family):
     assert build(mode, family, dns_cache_a=False) == build(mode, family)
 
 
-@pytest.mark.parametrize('mode', ['all', 'custom', 'by-ru-direct'])
+@pytest.mark.parametrize('mode', ['all', 'custom'])
 @pytest.mark.parametrize('family', [False, True], ids=['ordinary', 'family'])
 def test_tcp_existing_behavior_is_identical_with_trial_enabled_or_disabled(mode, family):
     baseline = build(mode, family, dns_transport='tcp')

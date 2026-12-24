@@ -136,8 +136,8 @@ def render_detail(username="pilot-member", *, options=None, locked=False, lang="
     context = {
         "device": {"device": "synthetic-phone", "safe_internet": locked}, "wg_name": "pilot-happ",
         "mode": "custom",
-        "modes": [{"id": mode, "title_key": "happ_mode_" + mode.replace("-", "_"),
-                "enabled": True} for mode in ("all", "custom", "by-ru-direct")],
+        "modes": [{"id": mode, "title_key": "happ_mode_" + mode,
+                   "enabled": True} for mode in ("custom", "all")],
         "rules_text": "example.org", "proxy_rules": ["domain:example.org"], "rules_revision": "a" * 64,
         "config_json": '{"remarks":"synthetic"}', "qr": None,
         "subscription_url": "https://vpn.example.org/sub/synthetic/bundle",

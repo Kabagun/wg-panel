@@ -218,8 +218,7 @@ def test_ordinary_public_subscription_exports_public_dns_and_hourly_import_heade
     assert exported["dns"]["servers"] == ["1.1.1.1", "8.8.8.8"]
     vpn, = [item for item in exported["outbounds"] if item["tag"] == "vpn"]
     assert vpn["protocol"] == "wireguard"
-    expected_mode = mode if mode in happ_pilot.BUNDLE_MODES else 'by-ru-direct'
-    mapped = happ_peers.mode_mapping(PILOT)[expected_mode]
+    mapped = happ_peers.mode_mapping(PILOT)[mode]
     expected_key = re.search(r'PrivateKey = (\S+)',
                             (runtime.clients / f'{mapped}.conf').read_text()).group(1)
     expected_psk = re.search(r'PresharedKey = (\S+)',
@@ -291,12 +290,19 @@ def test_subscription_presentation_uses_new_trusted_usage_without_collecting_or_
 def test_invalid_optional_usage_never_blocks_subscription(runtime, history):
     traffic.save_traffic(history)
     response = browser(None).get(subscription(mode='bundle'))
-    assert response.status_code == 200 and len(response.get_json()) == 3
+    assert response.status_code == 200 and len(response.get_json()) == 2
     assert 'subscription-userinfo' not in response.headers
     assert 'support-url' not in response.headers
 
 
-def test_bundle_contains_three_distinct_transport_identities_and_shared_dns(runtime):
+@pytest.mark.parametrize('mode', ['by-direct', 'ru-direct', 'by-ru-direct'])
+def test_retired_country_modes_are_not_exported(runtime, mode):
+    assert browser(None).get(subscription(mode=mode)).status_code == 404
+    assert browser().get(f'/device/{PILOT}/happ/{mode}/download').status_code == 404
+    assert browser().get(f'/device/{PILOT}/happ?mode={mode}').status_code == 404
+
+
+def test_bundle_contains_two_distinct_transport_identities_and_shared_dns(runtime):
     identity = core.load_users()[ADMIN]['account_id']
     happ_pilot.save_rules(identity, 'ai.example.org\n192.0.2.0/24', 0)
     response = browser(None).get(subscription(mode='bundle'))
@@ -307,32 +313,29 @@ def test_bundle_contains_three_distinct_transport_identities_and_shared_dns(runt
     assert response.headers['tun-type'] == 'default'
     assert 'Set-Cookie' not in response.headers
     bundle = response.get_json()
-    assert isinstance(bundle, list) and len(bundle) == 3
-    assert len({item['remarks'] for item in bundle}) == 3
+    assert isinstance(bundle, list) and len(bundle) == 2
+    assert len({item['remarks'] for item in bundle}) == 2
     assert [item['remarks'] for item in bundle] == [
-        '🇫🇮 🌐 Всё через VPN', '🇫🇮 🧠 Умный VPN', '🇫🇮 🏡 РБ/РФ напрямую']
-    assert happ_pilot.BUNDLE_MODES == ('all', 'custom', 'by-ru-direct')
+        '🇫🇮 🧠 Умный VPN', '🇫🇮 🌐 Всё через VPN']
+    assert happ_pilot.BUNDLE_MODES == ('custom', 'all')
     for mode, item in zip(happ_pilot.BUNDLE_MODES, bundle, strict=True):
         assert item == browser(None).get(subscription(mode=mode)).get_json()
         assert item['dns']['servers'] == ['1.1.1.1', '8.8.8.8']
         assert 0 < len(item['meta']['serverDescription']) <= 30
     settings = [next(o for o in item['outbounds'] if o['tag'] == 'vpn')['settings']
                 for item in bundle]
-    assert len({item['secretKey'] for item in settings}) == 3
-    assert len({tuple(item['address']) for item in settings}) == 3
-    assert len({item['peers'][0]['preSharedKey'] for item in settings}) == 3
+    assert len({item['secretKey'] for item in settings}) == 2
+    assert len({tuple(item['address']) for item in settings}) == 2
+    assert len({item['peers'][0]['preSharedKey'] for item in settings}) == 2
     assert len({(item['peers'][0]['publicKey'], item['peers'][0]['endpoint'])
                 for item in settings}) == 1
-    assert bundle[0]['routing']['rules'][-1]['outboundTag'] == 'vpn'
-    assert bundle[1]['routing']['rules'][-1]['outboundTag'] == 'direct'
-    assert bundle[2]['routing']['rules'][-1]['outboundTag'] == 'vpn'
+    assert bundle[0]['routing']['rules'][-1]['outboundTag'] == 'direct'
+    assert bundle[1]['routing']['rules'][-1]['outboundTag'] == 'vpn'
     assert any(rule.get('domain') == ['domain:ai.example.org']
-               and rule['outboundTag'] == 'vpn' for rule in bundle[1]['routing']['rules'])
-    assert any(rule.get('ip') == ['geoip:by', 'geoip:ru']
-               and rule['outboundTag'] == 'direct' for rule in bundle[2]['routing']['rules'])
+               and rule['outboundTag'] == 'vpn' for rule in bundle[0]['routing']['rules'])
     routing = json.loads(base64.b64decode(
         response.headers['routing'].removeprefix('happ://routing/onadd/')))
-    assert {'geoip:by', 'geoip:ru'} <= set(routing['DirectIp'])
+    assert {'geoip:by', 'geoip:ru'}.isdisjoint(routing['DirectIp'])
     assert len(routing['DirectIp']) == len(set(routing['DirectIp']))
     assert routing['RemoteDNSIP'] == routing['DomesticDNSIP'] == '1.1.1.1'
     assert routing['ProxyIp'] == ['1.1.1.1']
@@ -356,14 +359,13 @@ def test_vless_bundle_pairs_wireguard_with_default_network_settings(runtime, mon
     bundle = response.get_json()
     assert [profile['remarks'] for profile in bundle] == [
         '🇫🇮 🧠 Умный VPN', '🇫🇮 🧠 Умный VPN · WireGuard',
-        '🇫🇮 🏡 РБ/РФ напрямую', '🇫🇮 🏡 РБ/РФ напрямую · WireGuard',
         '🇫🇮 🌐 Весь интернет', '🇫🇮 🌐 Весь интернет · WireGuard',
     ]
     protocols = [next(o for o in p['outbounds'] if o['tag'] == 'vpn') for p in bundle]
-    assert [out['protocol'] for out in protocols] == ['vless', 'wireguard'] * 3
-    assert len({out['settings']['secretKey'] for out in protocols[1::2]}) == 3
+    assert [out['protocol'] for out in protocols] == ['vless', 'wireguard'] * 2
+    assert len({out['settings']['secretKey'] for out in protocols[1::2]}) == 2
     assert [p['outbounds'][0]['tag'] for p in bundle] == [
-        'direct', 'direct', 'vpn', 'vpn', 'vpn', 'vpn']
+        'direct', 'direct', 'vpn', 'vpn']
     for profile in bundle:
         assert profile['dns'] == {'servers': ['8.8.8.8', '1.1.1.1'], 'queryStrategy': 'UseIP'}
         assert all(outbound['tag'] != 'dns-out' for outbound in profile['outbounds'])
@@ -390,9 +392,6 @@ def test_vless_bundle_pairs_wireguard_with_default_network_settings(runtime, mon
         assert numeric_fallback not in rules
         assert any('192.168.0.0/16' in rule.get('ip', []) and rule['outboundTag'] == 'direct'
                    for rule in rules[:-1])
-    for profile in bundle[2:4]:
-        assert any(rule.get('ip') == ['geoip:by', 'geoip:ru'] and rule['outboundTag'] == 'direct'
-                   for rule in profile['routing']['rules'][:-1])
     routing = json.loads(base64.b64decode(
         response.headers['routing'].removeprefix('happ://routing/onadd/')))
     assert routing['RemoteDNSIP'] == routing['DomesticDNSIP'] == '1.1.1.1'
@@ -403,6 +402,7 @@ def test_vless_bundle_pairs_wireguard_with_default_network_settings(runtime, mon
                         for profile in bundle[1::2]]
     for user_agent, tun_type, expected in (
         ('Happ/4.7.2/Windows', 'xray', windows_profiles),
+        ('Happ/4.8.3/macOS', 'default', windows_profiles),
         ('Happ/6.4.0/ios', 'default', bundle[::2]),
         ('Happ/3.2.0/Android', 'default', bundle[::2]),
     ):
@@ -416,6 +416,7 @@ def test_vless_bundle_pairs_wireguard_with_default_network_settings(runtime, mon
 
 @pytest.mark.parametrize(('user_agent', 'protocol'), [
     ('Happ/4.8.11/Windows', 'wireguard'),
+    ('Happ/4.8.11/macOS/123', 'wireguard'),
     ('Happ/6.4.0/iOS', 'vless'),
     ('Happ/3.2.0/Android', 'vless'),
 ])
@@ -433,7 +434,7 @@ def test_platform_subscription_overrides_hysteria_default(runtime, monkeypatch, 
     response = browser(None).get(subscription(mode='bundle'), headers={'User-Agent': user_agent})
     assert response.status_code == 200
     assert [next(out['protocol'] for out in profile['outbounds'] if out['tag'] == 'vpn')
-            for profile in response.get_json()] == [protocol] * 3
+            for profile in response.get_json()] == [protocol] * 2
 
 
 @pytest.mark.parametrize(('user_agent', 'transport', 'trial_suffix'), [
@@ -576,7 +577,7 @@ def test_account_ipv4_uses_existing_modes_and_keeps_dns_routes(runtime, monkeypa
         assert response.status_code == previous.status_code == 200
         assert response.headers['routing'] == previous.headers['routing']
         profiles = response.get_json()
-        assert len(profiles) == 3
+        assert len(profiles) == 2
         for index, (old, profile) in enumerate(zip(previous.get_json(), profiles, strict=True)):
             assert profile['remarks'] == old['remarks'] and profile['inbounds'] == old['inbounds']
             assert profile['outbounds'][0]['tag'] == old['outbounds'][0]['tag']
@@ -637,7 +638,7 @@ def test_global_network_policy_reaches_regular_accounts_and_downloads(
     assert client.get(url, headers=headers).status_code == 404
     monkeypatch.setitem(app.config, 'HAPP_ROLLOUT_ENABLED', True)
     bundle = client.get(url, headers=headers)
-    assert bundle.status_code == 200 and len(bundle.get_json()) == 3
+    assert bundle.status_code == 200 and len(bundle.get_json()) == 2
     assert browser(OTHER).get(f'/device/{FOREIGN}/happ/bundle/download', headers=headers).get_json() == bundle.get_json()
 
     def check_resolvers(profile, smart):
@@ -1080,7 +1081,7 @@ def test_windows_system_resolver_preserves_modes_and_is_scoped_to_one_bundle(run
     client = browser(None)
     requests = [(url, windows), (subscription(SECOND, 'bundle'), windows),
                 (subscription(PILOT, 'custom'), windows), (url, 'Happ/4.8.17/iOS'),
-                (url, 'Happ/4.8.17/Android'), (url, 'other')]
+                (url, 'Happ/4.8.17/Android'), (url, 'other'), (url, 'Happ/4.8.17/macOS')]
 
     def read():
         results = []
@@ -1163,7 +1164,7 @@ def windows_dns_bundles(runtime):
     client = browser(None)
     cases = [(url, windows), (subscription(SECOND, 'bundle'), windows),
              (subscription(PILOT, 'custom'), windows), (url, 'Happ/4.8.17/iOS'),
-             (url, 'Happ/4.8.17/Android'), (url, 'other')]
+             (url, 'Happ/4.8.17/Android'), (url, 'other'), (url, 'Happ/4.8.17/macOS')]
 
     def read(items):
         results = []
@@ -1534,7 +1535,7 @@ def test_geosite_trial_appends_only_to_selected_subscription_and_advances_revisi
     sample = first.get_json()[-1]
     assert first.get_json()[:-1] == before.get_json()
     assert sample['remarks'] == trial.PROFILE_LABEL
-    assert sample['outbounds'] == before.get_json()[1]['outbounds']
+    assert sample['outbounds'] == before.get_json()[0]['outbounds']
     assert any(rule.get('domain') == [trial.CATEGORY] and rule.get('outboundTag') == 'vpn'
                for rule in sample['routing']['rules'])
     assert any(rule.get('ip') == ['192.0.2.0/24'] for rule in sample['routing']['rules'])
@@ -1581,11 +1582,10 @@ def test_geosite_trial_appends_only_to_selected_subscription_and_advances_revisi
     path.write_text(json.dumps(proxy_state), encoding='utf-8')
     routed = browser_client.get(target)
     assert routing(routed) == routing(mirrored)
-    for index in (1, 3):
+    for index in (0, 2):
         assert any(rule.get('outboundTag') == 'vpn' and trial.GITHUB_RELEASE_CDN in rule.get('domain', [])
                    for rule in routed.get_json()[index]['routing']['rules'])
-    for index in (0, 2):
-        assert routed.get_json()[index] == mirrored.get_json()[index]
+    assert routed.get_json()[1] == mirrored.get_json()[1]
     path.write_text(json.dumps({**proxy_state, 'use_github_geoip': True}), encoding='utf-8')
     upstream = browser_client.get(target)
     assert upstream.data == routed.data
@@ -1596,11 +1596,10 @@ def test_geosite_trial_appends_only_to_selected_subscription_and_advances_revisi
     path.write_text(json.dumps(ip_state), encoding='utf-8')
     fallback = browser_client.get(target)
     assert routing(fallback) == routing(mirrored)
-    for index in (1, 3):
+    for index in (0, 2):
         assert {'type': 'field', 'ip': ip_state['github_cdn_ipv4'], 'network': 'tcp',
                 'port': '443', 'outboundTag': 'vpn'} in fallback.get_json()[index]['routing']['rules']
-    for index in (0, 2):
-        assert fallback.get_json()[index] == mirrored.get_json()[index]
+    assert fallback.get_json()[1] == mirrored.get_json()[1]
     assert browser_client.get(sibling).data == sibling_before.data
     for unsafe in (['192.0.2.0/24'], ['2001:db8::1'], ['192.0.2.5', '192.0.2.5']):
         path.write_text(json.dumps({**ip_state, 'github_cdn_ipv4': unsafe}), encoding='utf-8')
@@ -1629,7 +1628,7 @@ def test_account_scoped_tcp_dns_bundle_preserves_policy_headers_and_stored_confi
     expected = ['tcp://10.8.0.1'] if family else ['tcp://1.1.1.1', 'tcp://8.8.8.8']
     assert all(item['dns']['servers'] == expected for item in bundle)
     assert [item['routing']['rules'][-1]['outboundTag'] for item in bundle] == [
-        'vpn', 'direct', 'vpn']
+        'direct', 'vpn']
     assert all(item['routing']['rules'][0] == {
         'type': 'field', 'inboundTag': ['dns-internal'], 'outboundTag': 'vpn'} for item in bundle)
     routing = json.loads(base64.b64decode(
@@ -1643,7 +1642,7 @@ def test_account_scoped_tcp_dns_bundle_preserves_policy_headers_and_stored_confi
 
 
 @pytest.mark.family_archive
-def test_admin_comparison_bundle_has_six_named_modes_and_keeps_other_subscriptions(runtime, monkeypatch, happ_usage_clock):
+def test_admin_comparison_bundle_has_four_named_modes_and_keeps_other_subscriptions(runtime, monkeypatch, happ_usage_clock):
     from test_happ_transports import VLESS
 
     from wg_panel import happ_runtime
@@ -1674,10 +1673,10 @@ def test_admin_comparison_bundle_has_six_named_modes_and_keeps_other_subscriptio
     response = browser(None).get(subscription(mode='bundle'))
     assert response.status_code == 200
     bundle = response.get_json()
-    assert len(bundle) == 6
-    assert len({item['remarks'] for item in bundle}) == 6
+    assert len(bundle) == 4
+    assert len({item['remarks'] for item in bundle}) == 4
     assert [item['routing']['rules'][-1]['outboundTag'] for item in bundle] == [
-        'vpn', 'vpn', 'direct', 'direct', 'vpn', 'vpn']
+        'vpn', 'vpn', 'direct', 'direct']
     for index, item in enumerate(bundle):
         assert item['dns']['servers'] == (
             ['tcp://10.8.0.1'] if index % 2 == 0 else ['tcp://1.1.1.1', 'tcp://8.8.8.8'])
@@ -1689,12 +1688,12 @@ def test_admin_comparison_bundle_has_six_named_modes_and_keeps_other_subscriptio
         response.headers['routing'].removeprefix('happ://routing/onadd/')))
     assert routing['RemoteDNSIP'] == routing['DomesticDNSIP'] == '10.8.0.1'
     assert set(routing['ProxyIp']) == {'10.8.0.1', '1.1.1.1', '8.8.8.8'}
-    assert {'geoip:by', 'geoip:ru'} <= set(routing['DirectIp'])
+    assert {'geoip:by', 'geoip:ru'}.isdisjoint(routing['DirectIp'])
     assert response.headers['profile-update-interval'] == '1'
     assert response.headers['subscription-userinfo'] == 'upload=130; download=464; total=0'
-    assert '6 профилей' in base64.b64decode(response.headers['announce'].removeprefix('base64:')).decode()
+    assert '4 профиля' in base64.b64decode(response.headers['announce'].removeprefix('base64:')).decode()
     foreign = browser(None).get(subscription(name=FOREIGN, mode='bundle')).get_json()
-    assert [profile['outbounds'][0]['protocol'] for profile in foreign] == ['vless', 'wireguard'] * 3
+    assert [profile['outbounds'][0]['protocol'] for profile in foreign] == ['vless', 'wireguard'] * 2
     assert all('dns' in profile for profile in foreign)
     assert browser(None).get(subscription(mode='all')).get_json()['dns']['servers'] == [
         'tcp://1.1.1.1', 'tcp://8.8.8.8']
@@ -1736,9 +1735,9 @@ def test_comparison_client_dns_opt_in_changes_only_copied_routing_and_sniffing(
     monkeypatch.setattr(happ_pilot, 'exported_config', lambda source, mode, _rules:
                         source_configs[(source['wg_name'], mode)])
     baseline = happ_comparison.export_bundle(devices[PILOT])
-    assert len(baseline['configs']) == 6
+    assert len(baseline['configs']) == 4
     assert [item['routing']['rules'][-1]['outboundTag'] for item in baseline['configs']] == [
-        'vpn', 'vpn', 'direct', 'direct', 'vpn', 'vpn']
+        'vpn', 'vpn', 'direct', 'direct']
     for index, item in enumerate(baseline['configs']):
         assert item['routing']['domainStrategy'] == 'IPOnDemand'
         assert all(inbound['sniffing']['routeOnly'] is False for inbound in item['inbounds'])
@@ -1820,13 +1819,13 @@ def test_reference_control_appends_only_ordinary_smart_copy_without_mutation(run
     files_before = {item: item.read_bytes() for directory in (runtime.data, runtime.clients)
                     for item in directory.iterdir() if item.is_file()}
     result = happ_comparison.export_bundle(devices[PILOT])
-    assert json.dumps(result['configs'][:6]) == json.dumps(baseline['configs'])
+    assert json.dumps(result['configs'][:4]) == json.dumps(baseline['configs'])
     assert result['usage_sources'] == baseline['usage_sources']
     if not enabled:
         assert json.dumps(result) == json.dumps(baseline)
     else:
-        assert len(result['configs']) == 7
-        control = result['configs'][6]
+        assert len(result['configs']) == 5
+        control = result['configs'][4]
         ordinary_smart = baseline['configs'][3]
         expected = copy.deepcopy(ordinary_smart)
         expected['remarks'] = '🇫🇮 🧪 Контроль · UDP без QUIC'
@@ -1892,24 +1891,24 @@ def test_normal_bundle_rejects_mixed_dns_and_comparison_rejects_nonadmin(runtime
 
 
 @pytest.mark.family_archive
-def test_protected_bundle_exports_all_three_modes_with_same_family_dns(runtime):
+def test_protected_bundle_exports_both_modes_with_same_family_dns(runtime):
     account_policy.save_account_policies({ADMIN: {'safe_internet_locked': True}})
     response = browser(None).get(subscription(mode='bundle'))
     assert response.status_code == 200
     bundle = response.get_json()
-    assert len(bundle) == 3
+    assert len(bundle) == 2
     for mode,config in zip(happ_pilot.BUNDLE_MODES,bundle,strict=True):
         assert config == browser(None).get(subscription(mode=mode)).get_json()
         assert config['dns']['servers'] == ['10.8.0.1']
         vpn, = [item for item in config['outbounds'] if item['tag'] == 'vpn']
         assert vpn['settings']['remoteDNS'] == ['10.8.0.1']
         assert any(rule.get('port')=='853' and rule['outboundTag']=='block' for rule in config['routing']['rules'])
-    assert len({config['outbounds'][0]['settings']['secretKey'] for config in bundle}) == 3
-    assert bundle[1]['routing']['rules'][-1]['outboundTag'] == 'direct'
+    assert len({config['outbounds'][0]['settings']['secretKey'] for config in bundle}) == 2
+    assert bundle[0]['routing']['rules'][-1]['outboundTag'] == 'direct'
     assert response.headers['profile-update-interval'] == '1'
     routing = json.loads(base64.b64decode(
         response.headers['routing'].removeprefix('happ://routing/onadd/')))
-    assert {'geoip:by','geoip:ru'} <= set(routing['DirectIp'])
+    assert {'geoip:by', 'geoip:ru'}.isdisjoint(routing['DirectIp'])
     assert routing['GlobalProxy'] == 'true'
     assert routing['RemoteDNSIP'] == routing['DomesticDNSIP'] == '10.8.0.1'
 
@@ -1934,11 +1933,11 @@ def test_modern_subscription_delivers_only_selected_transport_for_all_modes(
     bundle = response.get_json()
     if protocol == 'vless':
         assert [next(o['protocol'] for o in p['outbounds'] if o['tag'] == 'vpn')
-                for p in bundle] == ['vless', 'wireguard'] * 3
+                for p in bundle] == ['vless', 'wireguard'] * 2
         expected_dns = ['10.8.0.1'] if family else ['8.8.8.8', '1.1.1.1']
         assert all(config['dns']['servers'] == expected_dns for config in bundle)
-        bundle = [bundle[4], bundle[0], bundle[2]]
-    assert len(bundle) == 3 and len({config['remarks'] for config in bundle}) == 3
+        bundle = bundle[::2]
+    assert len(bundle) == 2 and len({config['remarks'] for config in bundle}) == 2
     for mode, config in zip(happ_pilot.BUNDLE_MODES, bundle, strict=True):
         assert next(o['protocol'] for o in config['outbounds'] if o['tag'] == 'vpn') == protocol
         legacy = browser(None).get(subscription(mode=mode)).get_json()
@@ -2427,18 +2426,18 @@ def test_rollout_allows_approved_owner_and_preserves_classic_export(runtime, mon
     assert owner.get(f'/device/{PILOT}/happ').status_code == 200
     assert owner.get(f'/device/{PILOT}').location.endswith(f'/device/{PILOT}/happ')
     response = browser(None).get(subscription(mode='bundle'))
-    assert response.status_code == 200 and len(response.get_json()) == 3
+    assert response.status_code == 200 and len(response.get_json()) == 2
     assert owner.get(f'/device/{CLASSIC}/download').data == classic
     core.mutate_users(lambda users: users['alice'].update(paused=True))
     assert browser(None).get(subscription(mode='bundle')).status_code == 404
 
 
 @pytest.mark.family_archive
-def test_family_owner_rollout_exports_three_modes_with_account_dns(runtime, monkeypatch):
+def test_family_owner_rollout_exports_two_modes_with_account_dns(runtime, monkeypatch):
     monkeypatch.setitem(app.config, 'HAPP_ROLLOUT_ENABLED', True)
     account_policy.save_account_policies({ADMIN: {'safe_internet_locked': True}})
     bundle = browser(None).get(subscription(mode='bundle'))
-    assert bundle.status_code == 200 and len(bundle.get_json()) == 3
+    assert bundle.status_code == 200 and len(bundle.get_json()) == 2
     assert all(config['dns']['servers']==['10.8.0.1'] for config in bundle.get_json())
     assert browser(None).get(subscription(mode='custom')).status_code == 200
 

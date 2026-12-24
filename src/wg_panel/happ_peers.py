@@ -15,7 +15,10 @@ from .connection_config import _public_key
 from .dns_enforcement import SafeDnsEnforcementError
 from .happ_config import _parse_wireguard
 
-CHILD_MODES = ("custom", "by-ru-direct")
+# Keep validating old groups in full for usage accounting, pause and deletion.
+CHILD_MODES = ("custom",)
+_GROUP_MODES = {1: ("custom", "by-ru-direct"), 2: CHILD_MODES}
+_GROUP_VERSION = 2
 _GROUP_FIELDS = {"version", "binding", "peers"}
 _ERROR = "Happ transport state is unavailable"
 
@@ -90,18 +93,18 @@ def _parent(name, *, active=False, allow_protected=False):
     return meta, parent, user, identity, binding
 
 
-def _names(parent, binding):
+def _names(parent, binding, modes=CHILD_MODES):
     prefix = hashlib.sha256((parent + "\0" + binding).encode()).hexdigest()[:24]
-    return {mode: f"happ-{prefix}-{mode}" for mode in CHILD_MODES}
+    return {mode: f"happ-{prefix}-{mode}" for mode in modes}
 
 
 def _group(parent, binding):
     value = parent.get("happ_transports")
     if (
         not isinstance(value, dict) or set(value) != _GROUP_FIELDS
-        or type(value["version"]) is not int or value["version"] != 1
+        or type(value["version"]) is not int or value["version"] not in _GROUP_MODES
         or value["binding"] != binding or not isinstance(value["peers"], dict)
-        or set(value["peers"]) != set(CHILD_MODES)
+        or set(value["peers"]) != set(_GROUP_MODES[value["version"]])
     ):
         raise ValueError(_ERROR)
     return value["peers"]
@@ -148,7 +151,7 @@ def _linked(parent_name, *, allow_deleted=False, allow_provisioning=False):
             raise ValueError(_ERROR)
         return {}, identity
     names = _group(parent, binding)
-    if names != _names(parent_name, binding):
+    if names != _names(parent_name, binding, names):
         raise ValueError(_ERROR)
     deleted = parent.get("happ_deleted_transports", [])
     if (not isinstance(deleted, list) or len(set(deleted)) != len(deleted)
@@ -203,11 +206,11 @@ def mode_mapping(parent_name):
         device = wireguard.get_device(parent_name)
         if not device:
             raise ValueError(_ERROR)
-        children = children_for_parent(parent_name)
+        children_for_parent(parent_name)
         names = traffic.load_device_meta()[parent_name].get("happ_transports", {}).get("peers", {})
-        if len(children) != len(CHILD_MODES) or set(names) != set(CHILD_MODES):
+        if "custom" not in names:
             raise ValueError(_ERROR)
-        return {"all": parent_name, **names}
+        return {"all": parent_name, "custom": names["custom"]}
 
 
 def validate_internal(name):
@@ -248,14 +251,14 @@ def _rollback(parent_name, fresh):
 
 
 def ensure_mode_peers(parent_name):
-    """Explicitly allocate two fresh inactive peers, enforce DNS, then activate."""
+    """Allocate inactive Smart peers, enforce DNS, then activate."""
     with core._wireguard_lock:
         meta, parent, _user, parent_identity, binding = _parent(parent_name, active=True)
         if "happ_transports" in parent:
             return mode_mapping(parent_name)
         if any(record.get("happ_parent") == parent_name for record in meta.values()):
             raise ValueError(_ERROR)
-        names = _names(parent_name, binding)
+        names = _names(parent_name, binding, _GROUP_MODES[_GROUP_VERSION])
         infrastructure = wireguard.assert_infrastructure_ready(wg_dir=wireguard.WG_DIR)
         if any(name in meta or name in infrastructure or os.path.lexists(wireguard._config_path(name))
                for name in names.values()) or not wireguard._supports_prepared_clients():
@@ -264,7 +267,7 @@ def ensure_mode_peers(parent_name):
         wireguard.reconcile_safe_dns(require_helper=True,
                                      allow_unavailable=bool(core.app.config.get("TESTING")))
         traffic.mutate_device_meta(lambda records: records[parent_name].update(
-            happ_transports={"version": 1, "binding": binding, "peers": names},
+            happ_transports={"version": _GROUP_VERSION, "binding": binding, "peers": names},
             happ_transport_provisioning=True,
         ))
         fresh = []

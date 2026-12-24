@@ -1,7 +1,6 @@
 """Pure, deliberately narrow WireGuard-to-Xray export for the Happ pilot.
 
 This emits an Xray configuration, not a client-specific routing import schema.
-Country modes require a full geoip.dat containing the BY/RU country sets.
 No network, filesystem, key generation, or peer mutation takes place here.
 """
 
@@ -13,7 +12,7 @@ import unicodedata
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-MODES = ("all", "custom", "by-direct", "ru-direct", "by-ru-direct")
+MODES = ("custom", "all")
 GEOIP_URL = "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat"
 MAX_PROXY_RULES = 256
 
@@ -29,11 +28,6 @@ _LAN_NETWORKS = (
     "fe80::/10",
     "::1/128",
 )
-_COUNTRIES = {
-    "by-direct": ["geoip:by"],
-    "ru-direct": ["geoip:ru"],
-    "by-ru-direct": ["geoip:by", "geoip:ru"],
-}
 _DNS_TAG = "dns-internal"
 _WG_ERROR = "Invalid or unsupported WireGuard configuration"
 _RULE_ERROR = "Invalid proxy rule; use domains, HTTP(S) URLs, or IP networks"
@@ -272,8 +266,6 @@ def _routing(mode: str, proxy_rules: list[str], dns: list[str], *, safe_internet
     if networks:
         rules.append(rule("vpn", ip=networks))
     rules.append(rule("direct", ip=list(_LAN_NETWORKS)))
-    if mode in _COUNTRIES:
-        rules.append(rule("direct", ip=list(_COUNTRIES[mode])))
     rules.append(rule("direct" if mode == "custom" else "vpn", network="tcp,udp"))
     # IPIfNonMatch cannot resolve country/IP rules when the final catch-all wins.
     return {"domainStrategy": "IPOnDemand", "rules": rules}

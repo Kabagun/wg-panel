@@ -13,7 +13,6 @@ _MAX_BYTES = 65536
 _MODES = (
     ('all', server_profile_label('all')),
     ('custom', server_profile_label('custom')),
-    ('by-ru-direct', server_profile_label('by-ru-direct')),
 )
 
 
@@ -139,7 +138,7 @@ def _reference_control(source):
 
 
 def export_bundle(device):
-    """Return six comparison entries plus an optional control, or None if unbound.
+    """Return four comparison entries plus an optional control, or None if unbound.
 
     Configured bindings always fail closed. No credentials, source names or account
     identities are included in validation errors or comparison display metadata.

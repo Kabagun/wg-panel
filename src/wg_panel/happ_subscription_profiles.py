@@ -8,13 +8,12 @@ from copy import deepcopy
 from pathlib import Path
 
 from . import core, happ_pilot, happ_split_dns
+from .happ_config import MODES
 from .happ_subscription_info import server_profile_label
 
-_MODE_ORDER = ("custom", "by-ru-direct", "all")
-_MODE_BY_LABEL = {server_profile_label(mode): mode for mode in _MODE_ORDER}
+_MODE_BY_LABEL = {server_profile_label(mode): mode for mode in MODES}
 _LABELS = {
     "custom": ("🇫🇮 🧠 Умный VPN", "Сайты из списка через VPN"),
-    "by-ru-direct": ("🇫🇮 🏡 РБ/РФ напрямую", "Остальной интернет через VPN"),
     "all": ("🇫🇮 🌐 Весь интернет", "Весь интернет через VPN"),
 }
 _ROUTING_PREFIX = "happ://routing/onadd/"
@@ -378,7 +377,7 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
         _MODE_BY_LABEL[profile["remarks"]]: profile for profile in configs
         if profile["remarks"] in _MODE_BY_LABEL and _is_reality(profile)
     }
-    if len(sources) != len(_MODE_ORDER):
+    if len(sources) != len(MODES):
         return None
 
     profiles = []
@@ -389,7 +388,7 @@ def standard_profiles(device, configs, rules, *, dns_trial_first_profile=None, t
         if dns_trial_first_profile and not device["safe_internet"]:
             return _smart_test_profiles(device, sources["custom"], rules, dns_trial_first_profile,
                                         split_dns=split_dns)
-        for mode in _MODE_ORDER:
+        for mode in MODES:
             vless = deepcopy(sources[mode])
             if not device["safe_internet"]:
                 _apply_standard_routes(vless, allow_quic=allow_quic)

@@ -104,17 +104,38 @@ def runtime(tmp_path, monkeypatch):
                            prepared=prepared, failures=failures, dns=dns)
 
 
+@pytest.fixture
+def legacy_group(runtime, monkeypatch):
+    # Recreate the persisted v1 group, then exercise it using current settings.
+    with monkeypatch.context() as legacy:
+        legacy.setattr(happ_peers, "_GROUP_VERSION", 1)
+        happ_peers.ensure_mode_peers(PARENT)
+    return traffic.load_device_meta()[PARENT]["happ_transports"]["peers"]
+
+
+def test_legacy_group_remains_bound_but_only_smart_and_full_are_exported(runtime, legacy_group):
+    before = (runtime.data / "device_meta.json").read_bytes()
+    assert set(legacy_group) == {"custom", "by-ru-direct"}
+    assert happ_peers.ensure_mode_peers(PARENT) == {"all": PARENT, "custom": legacy_group["custom"]}
+    assert set(happ_peers.children_for_parent(PARENT)) == set(legacy_group.values())
+    assert len(happ_pilot.exported_bundle(wireguard.get_device(PARENT), [])) == 2
+    assert (runtime.data / "device_meta.json").read_bytes() == before
+    traffic.mutate_device_meta(lambda m: m[PARENT]["happ_transports"]["peers"].pop("by-ru-direct"))
+    with pytest.raises(ValueError):
+        happ_peers.mode_mapping(PARENT)
+
+
 def test_prepare_dns_activation_order_idempotence_and_parent_unchanged(runtime):
     path = runtime.clients / f"{PARENT}.conf"
     original = path.read_bytes()
     mapping = happ_peers.ensure_mode_peers(PARENT)
-    assert set(mapping) == {"all", "custom", "by-ru-direct"} and mapping["all"] == PARENT
+    assert set(mapping) == {"all", "custom"} and mapping["all"] == PARENT
     assert path.read_bytes() == original
     assert wireguard._safe_dns_ips(traffic.load_device_meta()) == []
     identities = [happ_peers._identity(name) for name in mapping.values()]
-    assert len({identity["public_key"] for identity in identities}) == 3
-    assert len({identity["address"] for identity in identities}) == 3
-    assert len({identity["psk"] for identity in identities}) == 3
+    assert len({identity["public_key"] for identity in identities}) == 2
+    assert len({identity["address"] for identity in identities}) == 2
+    assert len({identity["psk"] for identity in identities}) == 2
     resumes = [index for index, event in enumerate(runtime.events) if event[0] == "set-client-state.sh"]
     dns_index = max(index for index, event in enumerate(runtime.events) if event[0] == "dns")
     assert dns_index < min(resumes)
@@ -128,17 +149,17 @@ def test_internal_children_are_not_devices_quotas_ownership_or_confirmations(run
     mapping = happ_peers.ensure_mode_peers(PARENT)
     assert wireguard.get_user_devices("alice") == ["phone"]
     assert wireguard.get_all_devices() == [("alice", "phone", PARENT)]
-    assert len(wireguard.get_all_devices(include_internal=True)) == 3
-    for name in (mapping["custom"], mapping["by-ru-direct"]):
-        assert wireguard.get_device(name) and wireguard.get_config(name)
-        assert not wireguard.user_owns_device("alice", name)
-        assert not happ_pilot.is_pilot_device(wireguard.get_device(name))
-        assert wireguard.begin_device_deletion(name, "synthetic") is None
-        assert wireguard.delete_device(name)[0] is False
+    assert len(wireguard.get_all_devices(include_internal=True)) == 2
+    name = mapping["custom"]
+    assert wireguard.get_device(name) and wireguard.get_config(name)
+    assert not wireguard.user_owns_device("alice", name)
+    assert not happ_pilot.is_pilot_device(wireguard.get_device(name))
+    assert wireguard.begin_device_deletion(name, "synthetic") is None
+    assert wireguard.delete_device(name)[0] is False
     assert wireguard.create_device("alice", "second")[2] == "Device limit reached"
 
 
-def test_exports_use_distinct_transports_preserve_legacy_routing_and_never_provision(runtime):
+def test_exports_use_distinct_transports_reject_retired_modes_and_never_provision(runtime):
     parent = wireguard.get_device(PARENT)
     with pytest.raises(ValueError):
         happ_pilot.exported_bundle(parent, [])
@@ -148,14 +169,13 @@ def test_exports_use_distinct_transports_preserve_legacy_routing_and_never_provi
     before = list(runtime.events)
     bundle = happ_pilot.exported_bundle(wireguard.get_device(PARENT), [])
     transports = [item["outbounds"][0]["settings"] for item in bundle]
-    assert len({item["secretKey"] for item in transports}) == 3
-    assert len({tuple(item["address"]) for item in transports}) == 3
+    assert len({item["secretKey"] for item in transports}) == 2
+    assert len({tuple(item["address"]) for item in transports}) == 2
     assert all(item["remoteDNS"] == ["1.1.1.1", "8.8.8.8"] for item in transports)
     assert all(item["dns"]["servers"] == ["1.1.1.1", "8.8.8.8"] for item in bundle)
-    for mode, country in (("by-direct", "geoip:by"), ("ru-direct", "geoip:ru")):
-        exported = happ_pilot.exported_config(wireguard.get_device(PARENT), mode, [])
-        assert exported["outbounds"][0]["settings"]["secretKey"] == transports[2]["secretKey"]
-        assert any(rule.get("ip") == [country] for rule in exported["routing"]["rules"])
+    for mode in ("by-direct", "ru-direct", "by-ru-direct"):
+        with pytest.raises(ValueError):
+            happ_pilot.exported_config(wireguard.get_device(PARENT), mode, [])
     assert runtime.events == before
 
 
@@ -213,8 +233,9 @@ def test_failed_provision_rolls_back_only_new_children_and_preserves_parent(runt
 
 
 def test_partial_activation_and_failed_removal_leave_children_paused_unexportable(runtime, monkeypatch):
+    monkeypatch.setattr(happ_peers, "_GROUP_VERSION", 1)
     binding = happ_peers._parent(PARENT)[4]
-    names = happ_peers._names(PARENT, binding)
+    names = happ_peers._names(PARENT, binding, happ_peers._GROUP_MODES[1])
     original_helper = wireguard._run_script
     def helper(script, name, timeout, *arguments):
         if script == "set-client-state.sh" and arguments == ("resume",) and name == names["by-ru-direct"]:
@@ -231,8 +252,8 @@ def test_partial_activation_and_failed_removal_leave_children_paused_unexportabl
         happ_peers.mode_mapping(PARENT)
 
 
-def test_parent_delete_revokes_children_first_and_retry_has_no_orphans(runtime):
-    mapping = happ_peers.ensure_mode_peers(PARENT)
+def test_parent_delete_revokes_children_first_and_retry_has_no_orphans(runtime, legacy_group):
+    mapping = legacy_group
     child = mapping["by-ru-direct"]
     runtime.failures[("remove-client.sh", child)] = True
     assert wireguard.delete_device(PARENT)[0] is False
@@ -265,25 +286,25 @@ def test_family_parent_gets_distinct_mode_peers_with_same_central_dns(runtime, p
     else:
         account_policy.save_account_policies({'alice':{'safe_internet_locked':True}})
     mapping = happ_peers.ensure_mode_peers(PARENT)
-    assert set(mapping) == {'all','custom','by-ru-direct'}
+    assert set(mapping) == {'all','custom'}
     assert happ_peers.mode_mapping(PARENT) == mapping
     assert all(traffic.load_device_meta()[name]['safe_internet'] is True for name in mapping.values() if name!=PARENT)
     bundle = happ_pilot.exported_bundle(wireguard.get_device(PARENT), [])
-    assert len(bundle) == 3
+    assert len(bundle) == 2
     settings = [item['outbounds'][0]['settings'] for item in bundle]
-    assert len({item['secretKey'] for item in settings}) == 3
-    assert len({tuple(item['address']) for item in settings}) == 3
+    assert len({item['secretKey'] for item in settings}) == 2
+    assert len({tuple(item['address']) for item in settings}) == 2
     assert all(item['dns']['servers'] == ['10.0.0.1'] for item in bundle)
     assert all(item['remoteDNS'] == ['10.0.0.1'] for item in settings)
-    assert set(wireguard._safe_dns_ips(traffic.load_device_meta())) == {'10.0.0.2','10.0.0.3','10.0.0.4'}
+    assert set(wireguard._safe_dns_ips(traffic.load_device_meta())) == {'10.0.0.2','10.0.0.3'}
     dns_index = max(i for i,event in enumerate(runtime.events) if event[0]=='dns')
     assert dns_index < min(i for i,event in enumerate(runtime.events) if event[0]=='set-client-state.sh' and event[-1]=='resume')
     assert (runtime.clients/f'{PARENT}.conf').read_bytes() == original
 
 
 @pytest.mark.family_archive
-def test_legacy_device_level_family_flag_protects_already_created_children(runtime):
-    mapping = happ_peers.ensure_mode_peers(PARENT)
+def test_legacy_device_level_family_flag_protects_already_created_children(runtime, legacy_group):
+    mapping = legacy_group
     assert wireguard._safe_dns_ips(traffic.load_device_meta()) == []
     traffic.mutate_device_meta(lambda meta: meta[PARENT].update(safe_internet=True))
     assert all(traffic.load_device_meta()[child]['safe_internet'] is False for mode,child in mapping.items() if mode!='all')
@@ -291,8 +312,8 @@ def test_legacy_device_level_family_flag_protects_already_created_children(runti
     assert all(config['dns']['servers']==['10.0.0.1'] for config in happ_pilot.exported_bundle(wireguard.get_device(PARENT),[]))
 
 
-def test_traffic_children_roll_up_deltas_independently_and_resets_preserve_history(runtime, monkeypatch):
-    mapping = happ_peers.ensure_mode_peers(PARENT)
+def test_traffic_children_roll_up_deltas_independently_and_resets_preserve_history(runtime, monkeypatch, legacy_group):
+    mapping = legacy_group
     original_validation = happ_peers.children_for_parent
     validations = []
     def validate(parent):

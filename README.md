@@ -124,39 +124,30 @@ servers or geographic exit locations:
   list, not automatic traffic classification. `custom` remains the stable
   internal mode ID. When no shared source is configured, this mode retains its
   legacy account-specific list.
-- `by-ru-direct` — **Внутренние сайты без VPN**: Belarusian and Russian IP
-  addresses go directly; other traffic goes through the VPN.
 
 Each offered mode has its own WireGuard key pair, preshared key and VPN address.
-The original device peer remains the `all` transport; the two split modes use
-bound internal peers. This prevents concurrent subscription checks from moving
+The device peer carries all traffic in full mode. Smart VPN uses a separate
+internal peer. This prevents concurrent subscription checks from moving
 one WireGuard peer between competing client endpoints. They still count as one
 device: traffic rolls up to the parent, account pauses include every transport,
 and deleting the parent revokes its children first. Internal peers cannot be
 opened, downloaded or deleted through ordinary device URLs.
 
-For an existing Happ device, the operator explicitly runs
-`happ_peers.ensure_mode_peers(parent_wg_name)` in the panel environment before
-opening the updated bundle. This operation preserves the original profile,
-prepares fresh children, applies central DNS enforcement, then activates them.
-It is idempotent for a valid completed group. GET requests and exports never
-provision or repair peers; incomplete groups fail closed. Protected family
-accounts still expose only `all` and need no additional transports. Clients
-must refresh their subscription and reconnect to receive new mode identities.
+New groups (version 2) provision only the Smart peer. Existing version 1
+groups retain their extra peer for accounting and lifecycle operations.
+The regional peer is never returned in a new export. Existing downloaded
+profiles may still work until the client refreshes. The original subscription
+link and both retained identities stay valid. Refresh and reconnect in Happ.
 
-The new bundle and its preview selector contain these three entries only.
-Legacy individual `by-direct` and `ru-direct` URLs remain available for
-compatibility and do not appear in the new subscription or selector.
+The subscription and preview selector offer Smart VPN and all traffic.
+Requests for the retired country modes return HTTP 404.
 The selector on the device page previews one configuration and its individual
 JSON download; changing that preview does not change the main subscription,
 import link, QR code or bundle download. The bundle download uses
 `/device/<wg_name>/happ/bundle/download`; individual downloads still use the
 selected mode ID in place of `bundle`.
 
-Explicit proxy resources take priority over local/country bypasses. Country
-classification is by IP, not domain suffix or server location. Country modes
-need a full GeoIP database including Belarus; prefer the subscription import
-over a standalone configuration. Rules changed in the panel take effect after
+Explicit proxy resources take priority over LAN bypasses. Changes take effect after
 subscription refresh and reconnect. Auto-update is requested hourly, subject to
 the client's scheduling. On desktop, use Happ's TUN mode and deactivate the
 separate WireGuard client tunnel first. TUN behavior still needs device testing;

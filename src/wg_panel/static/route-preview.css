@@ -167,7 +167,7 @@
 .route-preview-sources {
   grid-area: 1 / 1;
   display: grid;
-  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: 4px;
   padding-block: 4px;
@@ -385,7 +385,7 @@
 
   .route-preview-modes {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: auto;
     max-inline-size: none;
   }
@@ -563,5 +563,3 @@
 }
 .route-preview-hotspot > svg { margin-top: 2px; color: var(--blue); }
 .route-preview-hotspot p { margin: 4px 0; color: var(--muted); }
-.route-preview-hotspot summary { width: fit-content; padding-block: 6px; color: var(--blue); cursor: pointer; }
-.route-preview-hotspot img { display: block; width: min(100%, 28rem); height: auto; margin-block-start: 6px; border-radius: 8px; }

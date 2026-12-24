@@ -18,10 +18,9 @@
     const supportsMotion = typeof graph.pauseAnimations === "function"
       && typeof graph.unpauseAnimations === "function";
     const routes = {
-      off: {listed: "direct", regional: "direct", other: "direct"},
-      smart: {listed: "vpn", regional: "direct", other: "direct"},
-      all: {listed: "vpn", regional: "vpn", other: "vpn"},
-      region: {listed: "vpn", regional: "direct", other: "vpn"},
+      off: {listed: "direct", other: "direct"},
+      smart: {listed: "vpn", other: "direct"},
+      all: {listed: "vpn", other: "vpn"},
     };
     const sources = Array.from(preview.querySelectorAll("[data-route-source]"), (element) => {
       const flow = graph.querySelector(`[data-route-flow="${element.dataset.routeSource}"]`);
