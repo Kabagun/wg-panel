@@ -1225,6 +1225,31 @@ def test_windows_resolves_listed_destinations_again_only_in_smart_mode(windows_d
     assert ip_only == env.read(env.cases[:1])
 
 
+def test_windows_smart_dns_keeps_inline_domains_when_geosite_is_active(windows_dns_bundles, monkeypatch):
+    from wg_panel import happ_geosite_pilot
+
+    env = windows_dns_bundles
+    env.path.write_text('{"mode":"resolve-listed"}')
+    expected = env.read(env.cases)
+
+    def compact(device, configs, rules):
+        domains = {name for name in rules if name.startswith('domain:')}
+        for profile in configs:
+            for rule in profile['routing']['rules']:
+                if rule.get('outboundTag') == 'vpn' and set(rule.get('domain', ())) == domains:
+                    rule['domain'] = [happ_geosite_pilot.CATEGORY]
+        return configs, None
+
+    monkeypatch.setattr(happ_geosite_pilot, 'append_profile', compact)
+    actual = env.read(env.cases)
+    assert actual[0] == expected[0]
+    assert actual[3] != expected[3]  # The same subscription on iOS still uses GeoSite.
+    env.marker.write_text(env.digests[1])
+    profiles, _ = env.read(env.cases[:1])[0]
+    assert any(r.get('domain') == [happ_geosite_pilot.CATEGORY]
+               for p in profiles for r in p['routing']['rules'])
+
+
 def test_private_windows_dns_follows_smart_rules_only_for_selected_bundle(windows_dns_bundles):
     from wg_panel import happ_split_dns
 

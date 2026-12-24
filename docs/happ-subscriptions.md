@@ -164,6 +164,9 @@ digest of a subscription's ASCII nonce per line. This opt-in takes precedence
 over the inline TUN trial for ordinary Windows WireGuard bundles. It preserves
 the list of modes and the Smart site list. Protected devices, other platforms,
 comparison bundles and individual downloads keep their previous settings.
+These Windows bundles keep the Smart domain list inline even when the device
+uses a compact GeoSite list on other platforms. Xray uses the individual
+domains to select the VPN resolvers.
 
 The desktop client runs a sing-box TUN with one IPv4 address and no synthetic
 DNS server. Two /1 routes leave more specific corporate routes in Windows.

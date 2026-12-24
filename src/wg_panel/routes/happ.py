@@ -142,7 +142,7 @@ def _response(device, mode, rules):
     from ..happ_comparison import export_bundle
     from ..happ_geosite_pilot import append_profile, apply_routing_header
     from ..happ_runtime import settings
-    from ..happ_split_dns import apply_doh_trial
+    from ..happ_split_dns import apply_doh_trial, windows_system_dns_for
     from ..happ_subscription_info import subscription_title
     from ..happ_subscription_profiles import (
         append_windows_tun_trial,
@@ -165,7 +165,9 @@ def _response(device, mode, rules):
     trial_first_profile = None
     standard = None
     if mode == 'bundle' and comparison is None:
-        config, geosite_trial = append_profile(device, config, rules)
+        # Windows DNS policies need the individual Smart domains before GeoSite compaction.
+        if platform != 'windows' or not windows_system_dns_for(device):
+            config, geosite_trial = append_profile(device, config, rules)
         first_profile = xray_dns_trial_first_profile(device) if platform != 'windows' else None
         standard = standard_profiles(device, config, rules, dns_trial_first_profile=first_profile,
                                      transport=transport)
