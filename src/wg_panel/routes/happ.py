@@ -142,7 +142,12 @@ def _response(device, mode, rules):
     from ..happ_comparison import export_bundle
     from ..happ_geosite_pilot import append_profile, apply_routing_header
     from ..happ_runtime import settings
-    from ..happ_split_dns import apply_doh_trial, windows_system_dns_for
+    from ..happ_split_dns import (
+        MOBILE_NETWORK_MARKER,
+        apply_doh_trial,
+        enabled_for,
+        windows_system_dns_for,
+    )
     from ..happ_subscription_info import subscription_title
     from ..happ_subscription_profiles import (
         append_windows_tun_trial,
@@ -157,6 +162,8 @@ def _response(device, mode, rules):
     transport = {'windows': 'wireguard', 'macos': 'wireguard',
                  'ios': 'vless-reality', 'android': 'vless-reality'}.get(platform)
     comparison = export_bundle(device) if mode == 'bundle' else None
+    mobile = (platform in ('ios', 'android') and comparison is None
+              and enabled_for(device, MOBILE_NETWORK_MARKER))
     config = (comparison['configs'] if comparison else
               happ_pilot.exported_bundle(device, rules) if mode == 'bundle' else
               happ_pilot.exported_config(device, mode, rules, _transport(device)))
@@ -171,7 +178,7 @@ def _response(device, mode, rules):
             config, geosite_trial = append_profile(device, config, rules)
         first_profile = xray_dns_trial_first_profile(device) if transport != 'wireguard' else None
         standard = standard_profiles(device, config, rules, dns_trial_first_profile=first_profile,
-                                     transport=transport)
+                                     transport=transport, mobile=mobile)
         if standard is not None:
             config = standard
             trial_first_profile = first_profile
@@ -184,10 +191,10 @@ def _response(device, mode, rules):
                                              for profile in config for out in profile['outbounds']):
             config = happ_pilot.exported_bundle(device, rules, transport=transport)
             routing = happ_pilot.routing_header(device, mode, config)
-    if comparison is None and standard is None and configure_fallback_network(device, mode, config):
+    if comparison is None and standard is None and configure_fallback_network(device, mode, config, mobile=mobile):
         routing = default_routing_header(routing)
     if comparison is None and trial_first_profile is None:
-        routing = apply_doh_trial(device, config, routing)
+        routing = apply_doh_trial(device, config, routing, mobile=mobile)
     tunnel_headers = {}
     if mode == 'bundle' and platform == 'windows' and comparison is None:
         tunnel_headers = configure_windows_tunnel(device, config)

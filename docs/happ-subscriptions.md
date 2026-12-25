@@ -77,9 +77,27 @@ When an app connects to a known IP, both modes check explicit routing
 rules and then use the mode's default route for that IP. A hostname-only
 connection can still use DNS to match a country or network rule.
 Both modes use IPv4 for destinations handled by Happ, including cached
-literal addresses, and block detected QUIC. The archived family profiles keep
+literal addresses. The baseline blocks detected QUIC. The archived family profiles keep
 their dedicated resolver. Updated profiles take effect on subscription refresh
 and reconnect.
+
+### Mobile subscriptions
+
+The private setting `happ_mobile_network` with the single line `all` selects
+the standard mobile policy for Happ iOS and Android clients, including single
+downloads. It also accepts one account ID. The same link on a computer keeps
+its desktop settings. Family and comparison bundles retain their own policies.
+
+Mobile profiles allow QUIC under the usual routing rules and use IPv4.
+The tunnel keeps DoU so Xray can intercept TCP and UDP port 53. Xray resolves
+A records over HTTPS. Smart uses the VPN for listed domains and direct for
+other names, with one second for the first resolver and three for the second
+on each route. Full VPN uses only the VPN route. An app's own encrypted DNS
+may bypass interception. Other record types can still use port 53.
+The mobile policy takes precedence over account and device DNS settings.
+Removing the setting restores the prior policies on refresh and reconnect.
+
+### Baseline and per-account settings
 
 With the IPv4 policy and exactly two distinct IPv4 resolvers, ordinary profiles
 resolve A queries within their selected group. A successful first response ends

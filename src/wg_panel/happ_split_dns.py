@@ -14,6 +14,7 @@ from .happ_dns import resolver_ip
 
 ACCOUNT_MARKER = "happ_split_dns_account"
 IPV4_ACCOUNT_MARKER = "happ_ipv4_account"
+MOBILE_NETWORK_MARKER = "happ_mobile_network"
 PARALLEL_ACCOUNT_MARKER = "happ_parallel_dns_account"
 RECOVERY_ACCOUNT_MARKER = "happ_recovery_dns_account"
 DOH_ACCOUNT_MARKER = "happ_doh_account"
@@ -44,7 +45,7 @@ def enabled_for(device, marker_name=ACCOUNT_MARKER):
     if target is None:
         return False
     if target[1] == b"all":
-        return marker_name in (ACCOUNT_MARKER, IPV4_ACCOUNT_MARKER)
+        return marker_name in (ACCOUNT_MARKER, IPV4_ACCOUNT_MARKER, MOBILE_NETWORK_MARKER)
     owner = core.load_users().get(device["owner"], {})
     return owner.get("account_id") == target[1].decode("ascii")
 
@@ -57,9 +58,9 @@ def policy_for(device):
     return split, ipv4, parallel, recovery
 
 
-def apply_doh_trial(device, config, routing):
-    """Upgrade tagged Xray resolvers and, by default, the native tunnel resolver."""
-    if not enabled_for(device, DOH_ACCOUNT_MARKER) or not routing.startswith(_ROUTING_PREFIX):
+def apply_doh_trial(device, config, routing, *, mobile=False):
+    """Upgrade tagged Xray resolvers. Mobile keeps the tunnel's port 53 path."""
+    if not routing.startswith(_ROUTING_PREFIX) or not (mobile or enabled_for(device, DOH_ACCOUNT_MARKER)):
         return routing
     header = json.loads(base64.b64decode(routing.removeprefix(_ROUTING_PREFIX), validate=True))
     for prefix in ("Remote", "Domestic"):
@@ -99,7 +100,7 @@ def apply_doh_trial(device, config, routing):
         dns["servers"] = servers
     # Keep the original DoU header so the tunnel sends ordinary queries to
     # dns-out on port 53. Native DoH would reach port 443 already encrypted.
-    if _device_list_contains(XRAY_DOH_DEVICES, _subscription_digest(device)):
+    if mobile or _device_list_contains(XRAY_DOH_DEVICES, _subscription_digest(device)):
         return routing
     payload = json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode()
     return _ROUTING_PREFIX + base64.b64encode(payload).decode("ascii")

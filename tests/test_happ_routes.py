@@ -1410,11 +1410,69 @@ def test_windows_tun_trial_appends_only_to_selected_windows_bundle(runtime, syst
     assert fetch()[0].data == before[0].data
 
 
+@pytest.mark.parametrize('platform', ['iOS', 'Android/123', 'Windows', 'macOS', 'Unknown'])
+def test_mobile_rollout_matches_xray_only_pilot_and_is_reversible(runtime, monkeypatch, platform):
+    from test_happ_transports import VLESS
+
+    from wg_panel import happ_runtime
+    from wg_panel import happ_split_dns as sd
+    from wg_panel.happ_subscription_profiles import QUIC_ACCOUNT_MARKER
+
+    monkeypatch.setattr(happ_runtime, 'transport_options', lambda _device: [
+        {'id': 'vless-reality', 'title': 'VLESS', 'available': True}])
+    monkeypatch.setattr(happ_runtime, 'client_settings',
+                        lambda _device, kind: VLESS if kind == 'vless-reality' else {})
+    identity = core.load_users()[ADMIN]['account_id']
+    happ_pilot.save_rules(identity, 'listed.example.org', 0)
+    for marker in (sd.ACCOUNT_MARKER, sd.IPV4_ACCOUNT_MARKER):
+        (runtime.data / marker).write_text('all')
+    client = browser(None)
+    headers = {'User-Agent': f'Happ/6.7.0/{platform}'}
+    urls = [subscription(PILOT, mode) for mode in ('bundle', *happ_pilot.BUNDLE_MODES)]
+    urls.append(subscription(FOREIGN, 'bundle'))
+
+    def snapshot():
+        results = []
+        for url in urls:
+            response = client.get(url, headers=headers)
+            assert response.status_code == 200
+            results.append((response.get_json(), response.headers['routing'], response.headers['tun-type']))
+        return results
+
+    original = snapshot()
+    markers = (sd.RECOVERY_ACCOUNT_MARKER, sd.DOH_ACCOUNT_MARKER, QUIC_ACCOUNT_MARKER)
+    for marker in markers:
+        (runtime.data / marker).write_text(identity)
+    nonce = wireguard.get_device(PILOT)['happ_subscription_nonce']
+    (runtime.data / sd.XRAY_DOH_DEVICES).write_text(hashlib.sha256(nonce.encode('ascii')).hexdigest())
+    reference = snapshot()
+    for marker in (*markers, sd.XRAY_DOH_DEVICES):
+        (runtime.data / marker).unlink()
+
+    rollout = runtime.data / 'happ_mobile_network'
+    rollout.write_text('all\n')
+    current = snapshot()
+    if platform in ('iOS', 'Android/123'):
+        assert current[:-1] == reference[:-1] != original[:-1]
+        assert current[-1] != original[-1]
+        for configs, routing, _tun in current:
+            header = json.loads(base64.b64decode(routing.removeprefix('happ://routing/onadd/')))
+            assert header['RemoteDNSType'] == header['DomesticDNSType'] == 'DoU'
+            for profile in configs if isinstance(configs, list) else [configs]:
+                assert all(s['address'].startswith('https://') for s in profile['dns']['servers'])
+                assert not any('quic' in rule.get('protocol', []) for rule in profile['routing']['rules'])
+    else:
+        assert current == original
+    rollout.unlink()
+    assert snapshot() == original
+
+
 def test_global_selector_preserves_family_dns_and_requires_an_exact_value(runtime):
     from wg_panel import happ_split_dns
 
     device = wireguard.get_device(PILOT)
-    for name in (happ_split_dns.ACCOUNT_MARKER, happ_split_dns.IPV4_ACCOUNT_MARKER):
+    for name in (happ_split_dns.ACCOUNT_MARKER, happ_split_dns.IPV4_ACCOUNT_MARKER,
+                 happ_split_dns.MOBILE_NETWORK_MARKER):
         marker = runtime.data / name
         marker.write_bytes(b'all\n')
         assert happ_split_dns.enabled_for(device, name)
