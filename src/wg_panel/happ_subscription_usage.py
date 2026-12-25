@@ -1,9 +1,10 @@
-"""Directional subscription usage from fresh Xray checkpoints, never legacy history."""
+"""Monthly client traffic from Xray checkpoints and WireGuard peer deltas."""
 import re
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 _KEY = 'happ_subscription_usage'
+_WG_MONTHS = 'happ_wireguard_months'
 _MAX_BYTES = (1 << 63) - 1
 _ERROR = 'Invalid subscription usage sample'
 _GENERATION = re.compile(r'[A-Za-z0-9_.:-]{1,128}')
@@ -104,7 +105,7 @@ def read_usage(entry):
     return {key: tracker[key] for key in ('upload', 'download', 'started_at')}
 
 
-def read_monthly_usage(entry, *, at):
+def _xray_month(entry, at):
     """Read a Minsk calendar month, or None when its directional usage is uncertain.
 
     Future months after the last checkpoint have zero observed usage. Unretained
@@ -131,6 +132,68 @@ def read_monthly_usage(entry, *, at):
         else:
             return None
         return {**bucket, 'month': month}
+    except (ValueError, OverflowError):
+        return None
+
+
+def _wireguard_months(entry):
+    months = entry.get(_WG_MONTHS, {})
+    if not isinstance(months, dict) or len(months) > _MAX_MONTHS:
+        raise ValueError(_ERROR)
+    for month, bucket in months.items():
+        if (not isinstance(month, str) or not _MONTH.fullmatch(month)
+                or not isinstance(bucket, dict) or set(bucket) != {'upload', 'download', 'started_at'}
+                or not _count(bucket['upload']) or not _count(bucket['download'])
+                or not _timestamp(bucket['started_at'])
+                or _month(datetime.fromisoformat(bucket['started_at'])) != month):
+            raise ValueError(_ERROR)
+    return months
+
+
+def record_wireguard_delta(entry, *, upload, download, sampled_at):
+    """Apply one peer's already checkpointed delta in the same traffic transaction."""
+    if (not _count(upload) or not _count(download) or not isinstance(sampled_at, datetime)
+            or sampled_at.utcoffset() is None):
+        raise ValueError(_ERROR)
+    try:
+        month = _month(sampled_at)
+        months = _wireguard_months(entry)
+    except OverflowError:
+        raise ValueError(_ERROR) from None
+    bucket = months.get(month, {'upload': 0, 'download': 0, 'started_at': _stamp(sampled_at)})
+    updated = {**bucket, 'upload': bucket['upload'] + upload, 'download': bucket['download'] + download}
+    if not _count(updated['upload']) or not _count(updated['download']):
+        raise ValueError(_ERROR)
+    months = {**months, month: updated}
+    entry[_WG_MONTHS] = {key: months[key] for key in sorted(months)[-_MAX_MONTHS:]}
+
+
+def read_monthly_usage(entry, *, at):
+    """Combine the two independent counters, never the mixed legacy rx/tx totals."""
+    xray = _xray_month(entry, at)
+    if not isinstance(entry, dict) or _WG_MONTHS not in entry:
+        return xray
+    if not isinstance(at, datetime) or at.utcoffset() is None:
+        return None
+    try:
+        months = _wireguard_months(entry)
+        if not months or (xray is None and _KEY in entry):
+            return None
+        month = _month(at)
+        if month not in months:
+            if xray or month <= max(months):
+                return xray
+            return {'month': month, 'started_at': _month_start(at), 'upload': 0, 'download': 0}
+        wg = months[month]
+        if datetime.fromisoformat(wg['started_at']) > at:
+            return None
+        if xray is None:
+            return {**wg, 'month': month}
+        counts = {key: wg[key] + xray[key] for key in ('upload', 'download')}
+        if not all(_count(n) for n in counts.values()):
+            return None
+        start = min(wg['started_at'], xray['started_at'], key=datetime.fromisoformat)
+        return {**counts, 'month': month, 'started_at': start}
     except (ValueError, OverflowError):
         return None
 

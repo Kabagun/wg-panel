@@ -40,7 +40,15 @@ Version 2 adds monthly buckets while preserving cumulative totals and raw Xray
 checkpoints. A v1 total can seed its start month only; older v1 trackers begin a new
 monthly baseline at migration, with no invented backfill. Deltas at a month boundary
 belong to the sample time, with approximately one polling interval of uncertainty.
-Direct traffic and transport overhead are outside these Xray payload counters.
+The subscription and device page combine Xray payload counts with the device's
+WireGuard counters. The WireGuard collector records client upload from peer RX
+and download from peer TX. It attributes each delta to the Minsk month at poll
+time, using the existing per-peer checkpoints for both the parent and its bound
+mode peers. The last 24 observed WireGuard months are kept separately from Xray.
+The full mode shares its peer with the classic WireGuard profile, so both clients'
+use of that peer counts toward the same device. WireGuard includes protocol
+overhead. Direct traffic is excluded. The admin panel's older UTC-month totals
+mix directions across transports and are never added to subscription counters.
 
 Happ receives the title and announcement as UTF-8 Base64 headers. Titles fit its
 25-character limit, captions fit 30 characters, and announcements fit 200

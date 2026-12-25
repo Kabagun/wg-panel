@@ -4,10 +4,59 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from wg_panel.happ_subscription_usage import read_monthly_usage, read_usage, record_sample
+from wg_panel.happ_subscription_usage import (
+    read_monthly_usage,
+    read_usage,
+    record_sample,
+    record_wireguard_delta,
+)
 
 NOW = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
 KEY = 'happ_subscription_usage'
+
+
+def test_wireguard_and_xray_keep_independent_directions_and_minsk_months():
+    entry = {'monthly': {'2026-11': {'rx': 9988, 'tx': 7766}}}
+    before = datetime(2026, 11, 30, 20, 59, tzinfo=UTC)
+    after = before + timedelta(minutes=1)
+    sample(entry)
+    record_wireguard_delta(entry, upload=41, download=300, sampled_at=before)
+    sample(entry, upload=110, download=1020, at=before)
+    sample(entry, upload=110, download=1020, at=before)
+    assert read_monthly_usage(entry, at=before) == {
+        'month': '2026-11', 'started_at': '2026-11-14T12:00:00Z', 'upload': 51, 'download': 320}
+    assert read_monthly_usage(entry, at=after)['download'] == 0
+    record_wireguard_delta(entry, upload=4, download=7, sampled_at=after)
+    sample(entry, generation='b', upload=2, download=3, at=after)
+    assert read_monthly_usage(entry, at=after) == {
+        'month': '2026-12', 'started_at': '2026-11-30T21:00:00Z', 'upload': 6, 'download': 10}
+    assert read_monthly_usage(entry, at=before)['download'] == 320
+    assert entry['monthly']['2026-11'] == {'rx': 9988, 'tx': 7766}
+
+
+def test_wireguard_only_retains_24_months_and_rolls_over_before_first_poll():
+    entry = {}
+    for i in range(25):
+        record_wireguard_delta(entry, upload=10, download=20,
+                               sampled_at=NOW.replace(year=2024 + i // 12, month=1 + i % 12))
+    assert len(entry['happ_wireguard_months']) == 24
+    assert read_monthly_usage(entry, at=NOW.replace(year=2024, month=1)) is None
+    assert read_monthly_usage(entry, at=NOW.replace(month=1))['upload'] == 10
+    assert read_monthly_usage(entry, at=NOW.replace(month=2))['upload'] == 0
+
+
+def test_invalid_or_overflowing_wireguard_counts_are_not_published():
+    entry = {}
+    sample(entry)
+    sample(entry, download=1001)
+    record_wireguard_delta(entry, upload=0, download=(1 << 63) - 1, sampled_at=NOW)
+    before = copy.deepcopy(entry)
+    assert read_monthly_usage(entry, at=NOW) is None
+    with pytest.raises(ValueError):
+        record_wireguard_delta(entry, upload=0, download=1, sampled_at=NOW)
+    assert entry == before
+    entry['happ_wireguard_months']['2026-11']['download'] = True
+    assert read_monthly_usage(entry, at=NOW) is None
 
 
 def sample(entry, *, upload=100, download=1000, generation='generation-a', at=NOW):

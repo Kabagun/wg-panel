@@ -20,6 +20,7 @@ from wg_panel import (
     wireguard,
 )
 from wg_panel.dns_enforcement import SafeDnsEnforcementError
+from wg_panel.happ_subscription_usage import read_monthly_usage
 
 PARENT = "u5-alice-phone"
 
@@ -331,6 +332,8 @@ def test_traffic_children_roll_up_deltas_independently_and_resets_preserve_histo
     assert validations == [PARENT]
     record = traffic.load_traffic()[PARENT]
     assert record["monthly"][month] == {"rx": 1090, "tx": 2120}
+    usage = read_monthly_usage(record, at=datetime.now(UTC))
+    assert (usage["upload"], usage["download"]) == (90, 120)
     assert (record["last_rx"], record["last_tx"]) == (110, 220)
     assert set(traffic.load_traffic()) == {PARENT}
     stats[wireguard._client_ipv4(mapping["custom"])] = (3, 4)
@@ -338,6 +341,10 @@ def test_traffic_children_roll_up_deltas_independently_and_resets_preserve_histo
     traffic.collect_traffic()
     record = traffic.load_traffic()[PARENT]
     assert record["monthly"][month] == {"rx": 1098, "tx": 2130}
+    usage = read_monthly_usage(record, at=datetime.now(UTC))
+    assert (usage["upload"], usage["download"]) == (98, 130)
+    traffic.collect_traffic()
+    assert read_monthly_usage(traffic.load_traffic()[PARENT], at=datetime.now(UTC)) == usage
     traffic.reset_peer_counters(mapping["custom"])
     assert traffic.load_traffic()[PARENT]["last_rx"] == 110
     assert traffic.load_traffic()[PARENT]["monthly"] == record["monthly"]

@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import subprocess
 from datetime import UTC, datetime
@@ -211,6 +212,7 @@ def collect_traffic():
 def _collect_traffic():
     """Collect WireGuard counters and atomically accumulate monthly deltas."""
     from . import happ_peers
+    from .happ_subscription_usage import record_wireguard_delta
     from .wireguard import get_all_devices
 
     ensure_private_dir(os.path.dirname(TRAFFIC_FILE))
@@ -237,7 +239,8 @@ def _collect_traffic():
             targets[name] = (parent, record.get("happ_config_sha256"))
         else:
             targets[name] = (name, None)
-    month_key = datetime.now(UTC).strftime("%Y-%m")
+    sampled_at = datetime.now(UTC)
+    month_key = sampled_at.strftime("%Y-%m")
 
     def apply(traffic):
         for _owner, _device, wg_name in devices:
@@ -263,10 +266,16 @@ def _collect_traffic():
                     counters.update(last_rx=0, last_tx=0, fingerprint=fingerprint)
             previous_rx = counters.get("last_rx", 0)
             previous_tx = counters.get("last_tx", 0)
-            current["rx"] += received_now - previous_rx if received_now >= previous_rx else received_now
-            current["tx"] += (
-                transmitted_now - previous_tx if transmitted_now >= previous_tx else transmitted_now
-            )
+            received = received_now - previous_rx if received_now >= previous_rx else received_now
+            sent = transmitted_now - previous_tx if transmitted_now >= previous_tx else transmitted_now
+            current["rx"] += received
+            current["tx"] += sent
+            if meta.get(logical_name, {}).get("happ_pilot"):
+                # WireGuard reports from the server's perspective, including the Smart peer.
+                try:
+                    record_wireguard_delta(entry, upload=received, download=sent, sampled_at=sampled_at)
+                except ValueError:
+                    logging.getLogger(__name__).warning("Invalid Happ WireGuard usage bucket")
             counters["last_rx"] = received_now
             counters["last_tx"] = transmitted_now
 

@@ -19,6 +19,10 @@ transport columns with different direction conventions, so it is not imported
 into new upload/download totals. The independent `happ_subscription_usage` entry
 uses explicit Xray uplink/downlink counters and survives process generations.
 Missing counters do not reset positive checkpoints or double-count later samples.
+The same device also accumulates WireGuard deltas in `happ_wireguard_months`.
+The monthly reader combines the two sources for the header and device page.
+Peer RX counts as client upload and peer TX as client download. The full mode
+and classic WireGuard share a peer. Both count toward the same device total.
 
 Collection stays in the existing background sampler. Public subscription GETs
 read cached measurements without launching commands or calling the Xray API.

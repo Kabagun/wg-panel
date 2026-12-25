@@ -26,7 +26,7 @@ from test_happ_routes import (  # noqa: F401
 
 from wg_panel import core, happ_pilot, traffic, wireguard
 from wg_panel.happ_device_access import device_access_token
-from wg_panel.happ_subscription_usage import record_sample
+from wg_panel.happ_subscription_usage import record_sample, record_wireguard_delta
 
 
 def page(name=PILOT, token=None):
@@ -136,6 +136,21 @@ def test_device_label_is_autoescaped_on_public_page(runtime):
     assert response.status_code == 200
     assert monkey_name not in response.get_data(as_text=True)
     assert '&lt;img' in response.get_data(as_text=True)
+
+
+def test_wireguard_usage_reaches_subscription_and_device_page(runtime, happ_usage_clock):
+    entry = {}
+    record_wireguard_delta(entry, upload=245, download=550, sampled_at=happ_usage_clock.current)
+    traffic.save_traffic({PILOT: entry})
+    client = browser(None)
+    response = client.get(subscription(mode='bundle'), headers={'User-Agent': 'Happ/4.8.14/Windows'})
+    assert response.status_code == 200
+    assert response.headers['subscription-userinfo'] == 'upload=245; download=550; total=0'
+    page_body = client.get(page()).get_data(as_text=True)
+    assert 'Получено</dt><dd>550 B' in page_body
+    assert 'Отправлено</dt><dd>245 B' in page_body
+    assert 'Всего</dt><dd>795 B' in page_body
+    assert traffic.load_traffic()[PILOT] == entry
 
 
 def test_month_rollover_resets_header_and_page_without_modifying_history(runtime, happ_usage_clock):
