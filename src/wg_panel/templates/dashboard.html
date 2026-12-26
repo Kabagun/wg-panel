@@ -19,6 +19,9 @@
 </header>
 {{ flashes() }}
 {% if paused %}{{ pause_notice(pause_pending) }}{% endif %}
+{% if happ_available or devices|selectattr('happ_pilot')|first or devices|selectattr('connection_type', 'equalto', 'happ')|first %}
+  {% include 'happ_network_tip.html' %}
+{% endif %}
 {% set warnings = namespace(any=false) %}
 <section class="devices-section" aria-labelledby="dashboard-devices-title">
   <h2 class="sr-only" id="dashboard-devices-title">{{ tr('ui_your_devices') }}</h2>

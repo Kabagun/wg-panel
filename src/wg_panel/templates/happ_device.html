@@ -48,6 +48,7 @@
         <span id="happ-subscription-url" hidden>{{ subscription_url }}</span>
         <noscript><label>{{ tr('happ_show_subscription') }} <input type="text" value="{{ subscription_url }}" readonly></label></noscript>
         <p class="happ-privacy">{{ icon('lock', 14) }}{{ tr('device_private_account' if account_link_enabled|default(false) else 'device_private_profile') }}</p>
+        {% include 'happ_network_tip.html' %}
       </div>
     </section>
     {{ scan_profile('happ', qr) }}

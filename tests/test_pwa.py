@@ -280,6 +280,8 @@ def test_tour_examples_are_read_only_and_work_at_quota(runtime):
             assert any(a.get("data-example-client") == kind for a in attrs)
             assert any("data-route-switch" in a for a in attrs)
             assert [a["data-route-mode"] for a in attrs if "data-route-mode" in a] == ["smart", "all"]
+            assert [a["data-route-flow"] for a in attrs if "data-route-flow" in a] == ["listed", "other"]
+            assert bool(doc.with_class("happ-network-tip")) == (kind == "happ")
             forward, = [a["href"] for a in attrs if "data-tour-forward" in a]
             assert forward == f"/tour/example?screen={other}-{'name' if stage == 'compare' else 'compare'}"
             hotspot = doc.with_class("route-preview-hotspot")

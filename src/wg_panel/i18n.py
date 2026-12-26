@@ -369,6 +369,11 @@ UI_STRINGS = {
     "device_private_profile": ("Keep this profile, link and QR code private.", "Храните профиль, ссылку и QR-код в секрете."),
     "device_platform_other": ("Other system", "Другая система"),
     "device_profile_file": ("Download profile", "Скачать профиль"),
+    "happ_network_reset": (
+        "Turn on “Reset connections on network change” in Happ",
+        "Включите в Happ «Сброс соединений при смене сети»",
+    ),
+    "happ_network_path": ("Happ → Settings → Dev Settings", "Happ → Настройки → Dev Settings"),
     "happ_after_import": ("Open your profile in Happ to import the modes. Select one and turn on the VPN in the app.", "Откройте профиль в Happ, чтобы добавить режимы. Выберите один из них и включите VPN в приложении."),
     "device_add_profile": ("Add your connection", "Добавьте подключение"),
     "device_tab_settings": ("Settings", "Настройки"),

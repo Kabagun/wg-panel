@@ -99,6 +99,11 @@ def test_first_step_shows_only_available_accessible_choices_and_creates_nothing(
     assert 'href="/static/connection-choice.css"' in body
     page = DashboardHTML(body)
     form, = page.with_class("vpn-picker")
+    tips = page.with_class("happ-network-tip")
+    assert len(tips) == int(available)
+    if available:
+        assert t("happ_network_reset", lang) in tips[0]["text"]
+        assert t("happ_network_path", lang) in tips[0]["text"]
     workspace, = page.with_class("vpn-picker-workspace")
     assert t("picker_intro" if available else "picker_wireguard_only_intro", lang) in workspace["text"]
     assert form["tag"] == "form" and form["attrs"]["method"] == "get"
@@ -452,6 +457,7 @@ def test_owner_happ_dashboard_link_redirect_and_internal_children_are_private(ru
     enable_member(runtime)
     client = browser()
     body = client.get("/dashboard").get_data(as_text=True)
+    assert body.count("Dev Settings") == 1
     assert 'href="/device/alice-happ/happ"' in body
     assert 'href="/device/alice-happ/happ/bundle/download"' in body
     assert 'href="/device/alice-transport' not in body
@@ -469,6 +475,7 @@ def test_owner_happ_dashboard_link_redirect_and_internal_children_are_private(ru
 def test_closed_account_keeps_existing_happ_device_type_and_hides_only_creation_choice(runtime):
     client = browser()
     dashboard = DashboardHTML(client.get('/dashboard').get_data(as_text=True))
+    assert len(dashboard.with_class("happ-network-tip")) == 1
     protocols = [node['text'] for node in dashboard.with_class('device-protocol')]
     assert protocols.count('Happ') == 1 and protocols.count('WireGuard') == 1
     links = {node['attrs'].get('href') for node in dashboard.nodes if node['tag']=='a'}
@@ -532,5 +539,7 @@ def test_member_happ_detail_has_owner_actions_without_admin_or_private_source_li
     for settings in document.with_class("happ-settings"):
         assert all(node["attrs"].get("href") != "/happ/requests" for node in document.within(settings))
     assert ('href="happ://add/https://vpn.example.org/sub"' in page) is (section == "connect")
+    assert ("Сброс соединений при смене сети" in page) is (section == "connect")
+    assert ("Happ → Настройки → Dev Settings" in page) is (section == "connect")
     assert ('action="/device/alice-happ/happ/rotate"' in page) is (section != "connect")
     assert ('href="/device/alice-happ/delete/confirm"' in page) is (section != "connect")
